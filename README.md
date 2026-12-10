@@ -56,7 +56,18 @@ Playwright public smoke tests can run locally with:
 npm run test:e2e
 ```
 
-Production-like critical flows require a migrated test database, Stripe test credentials, webhook forwarding, and the environment flags documented in `tests/e2e/critical-flows.spec.ts`.
+Production-like critical flows require a migrated disposable test database, Stripe test credentials, webhook forwarding, and explicit opt-in:
+
+```sh
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/vacation_test \
+TOKEN_ENCRYPTION_KEY=base64-encoded-32-byte-key \
+STRIPE_SECRET_KEY=sk_test_... \
+STRIPE_WEBHOOK_SECRET=whsec_... \
+E2E_STRIPE_TEST_MODE=true \
+npm run test:e2e -- tests/e2e/critical-flows.spec.ts
+```
+
+Run `npm run stripe:listen` in a separate terminal while those tests execute so paid Checkout Sessions can be confirmed by the webhook. Never point these tests at production data or live Stripe keys.
 
 ## Stripe local webhooks
 
@@ -70,6 +81,8 @@ Copy the displayed `whsec_...` value into `STRIPE_WEBHOOK_SECRET`. Configure the
 
 - `checkout.session.completed`
 - `checkout.session.expired`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
 - `refund.created`
 - `refund.updated`
 - `refund.failed`

@@ -79,36 +79,46 @@ const sections = [
 
 export default function FaqPage() {
   return (
-    <main id="main-content" className="bg-shell">
-      <section className="mx-auto max-w-5xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
-        <MotionReveal className="text-center">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-coral">FAQ and policies</p>
-          <h1 className="mt-3 font-display text-5xl font-black leading-none tracking-tight text-ink sm:text-6xl">Clear answers before you commit.</h1>
-          <p className="mx-auto mt-5 max-w-2xl text-lg leading-8 text-ink/70">Transparent booking, pricing, payment, cancellation, and custom-trip expectations for this MVP.</p>
+    <main id="main-content" className="texture-grain bg-shell">
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-10 lg:py-20">
+        <MotionReveal className="grid gap-6 border-b border-ink/16 pb-9 lg:grid-cols-[1fr_0.42fr] lg:items-end">
+          <div>
+            <p className="editorial-label text-coral">FAQ and policies</p>
+            <h1 className="mt-4 font-display text-6xl leading-[0.82] tracking-[-0.055em] text-ink sm:text-7xl">Clear answers before you commit.</h1>
+          </div>
+          <p className="max-w-md text-sm leading-7 text-ink/66">Transparent booking, pricing, payment, cancellation, and custom-trip expectations for this MVP.</p>
         </MotionReveal>
-        <div className="mt-12 space-y-8">
-          {sections.map((section) => (
-            <section key={section.title} aria-labelledby={section.title.replaceAll(' ', '-').toLowerCase()} className="rounded-[2rem] bg-white p-6 shadow-sm sm:p-8">
-              <h2 id={section.title.replaceAll(' ', '-').toLowerCase()} className="font-display text-3xl font-black text-ink">{section.title}</h2>
-              <div className="mt-6 divide-y divide-ink/10">
+        <div className="mt-4 divide-y divide-ink/16">
+          {sections.map((section, sectionIndex) => (
+            <section key={section.title} aria-labelledby={section.title.replaceAll(' ', '-').toLowerCase()} className="grid gap-6 py-10 lg:grid-cols-[0.36fr_0.64fr]">
+              <div>
+                <p className="font-display text-5xl italic leading-none text-coral/28">0{sectionIndex + 1}</p>
+                <h2 id={section.title.replaceAll(' ', '-').toLowerCase()} className="mt-3 font-display text-4xl leading-none tracking-[-0.035em] text-ink">{section.title}</h2>
+              </div>
+              <div className="divide-y divide-ink/14 border-y border-ink/14">
                 {section.items.map((item) => (
-                  <details key={item.question} className="group py-5 first:pt-0 last:pb-0">
-                    <summary className="cursor-pointer list-none font-bold text-ink marker:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-coral">
-                      <span className="inline-flex w-full items-center justify-between gap-4">{item.question}<span aria-hidden className="text-2xl text-coral transition group-open:rotate-45">+</span></span>
+                  <details key={item.question} className="group px-1 py-5 first:pt-5 last:pb-5">
+                    <summary className="cursor-pointer list-none font-extrabold text-ink marker:hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-coral">
+                      <span className="inline-flex w-full items-center justify-between gap-4">{item.question}<span aria-hidden className="font-display text-4xl font-normal leading-none text-coral transition group-open:rotate-45">+</span></span>
                     </summary>
-                    <p className="mt-3 leading-7 text-ink/70">{item.answer}</p>
+                    <p className="mt-3 max-w-3xl leading-7 text-ink/70">{item.answer}</p>
                   </details>
                 ))}
               </div>
             </section>
           ))}
         </div>
-        <div className="mt-10 rounded-[2rem] bg-pine p-7 text-center text-shell">
-          <h2 className="font-display text-3xl font-black">Still deciding?</h2>
-          <p className="mx-auto mt-3 max-w-xl text-shell/75">Browse fixed offerings or send a custom-trip inquiry. Support contact details are in the footer.</p>
-          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href="/packages" className={cn(buttonVariants({ variant: 'primary' }))}>View packages</Link>
-            <Link href="/custom-trip" className={cn(buttonVariants({ variant: 'secondary' }), 'bg-shell text-pine hover:bg-white')}>Ask about a custom trip</Link>
+        <div className="contour-lines mt-10 bg-pine p-7 text-shell sm:p-10">
+          <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+            <div>
+              <p className="editorial-label text-sun">Still deciding?</p>
+              <h2 className="mt-3 font-display text-5xl leading-[0.9] tracking-[-0.045em]">Browse first. Ask when it helps.</h2>
+              <p className="mt-4 max-w-xl text-sm leading-7 text-shell/70">Browse fixed offerings or send a custom-trip inquiry. Support contact details are in the footer.</p>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row">
+              <Link href="/packages" className={cn(buttonVariants({ variant: 'primary' }))}>View packages</Link>
+              <Link href="/custom-trip" className={cn(buttonVariants({ variant: 'outline' }), 'border-shell/35 text-shell hover:bg-shell hover:text-pine')}>Ask about a custom trip</Link>
+            </div>
           </div>
         </div>
       </section>

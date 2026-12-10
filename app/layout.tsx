@@ -1,13 +1,13 @@
 import type { Metadata } from 'next'
-import { Fraunces, Inter } from 'next/font/google'
+import { Archivo, Instrument_Serif } from 'next/font/google'
 import type { ReactNode } from 'react'
 import { SiteFooter } from '@/components/layout/site-footer'
 import { SiteHeader } from '@/components/layout/site-header'
 import { getAppUrl, siteConfig } from '@/lib/server/config/site'
 import '@/styles/globals.css'
 
-const displayFont = Fraunces({ subsets: ['latin'], variable: '--font-serif-display', display: 'swap' })
-const bodyFont = Inter({ subsets: ['latin'], variable: '--font-sans-body', display: 'swap' })
+const displayFont = Instrument_Serif({ subsets: ['latin'], weight: '400', style: ['normal', 'italic'], variable: '--font-serif-display', display: 'swap' })
+const bodyFont = Archivo({ subsets: ['latin'], variable: '--font-sans-body', display: 'swap' })
 
 export const metadata: Metadata = {
   metadataBase: new URL(getAppUrl()),

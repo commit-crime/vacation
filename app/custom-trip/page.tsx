@@ -17,25 +17,30 @@ const expectations = [
 
 export default function CustomTripPage() {
   return (
-    <main id="main-content" className="bg-shell">
-      <section className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[0.9fr_1.1fr] lg:px-8 lg:py-20">
+    <main id="main-content" className="texture-grain bg-shell">
+      <section className="mx-auto grid max-w-[92rem] gap-12 px-4 py-14 sm:px-6 lg:grid-cols-[0.82fr_1fr] lg:px-10 lg:py-20">
         <MotionReveal>
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-coral">Custom trip inquiry</p>
-          <h1 className="mt-3 font-display text-5xl font-black leading-none tracking-tight text-ink sm:text-6xl">Your destination. Our planning brain.</h1>
-          <p className="mt-5 text-lg leading-8 text-ink/70">Use this form when none of the fixed packages or rentals quite fit. The more specific you are, the more useful the first reply will be.</p>
-          <div className="mt-8 space-y-4">
-            {expectations.map((item) => (
-              <div key={item.title} className="flex gap-4 rounded-3xl bg-white p-5 shadow-sm">
-                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-sand text-pine"><item.icon className="h-5 w-5" aria-hidden /></div>
+          <div className="border-b border-ink/16 pb-8">
+            <p className="editorial-label text-coral">Custom trip inquiry</p>
+            <h1 className="mt-4 font-display text-6xl leading-[0.82] tracking-[-0.055em] text-ink sm:text-7xl">Your destination. <em className="display-italic text-coral">Our planning brain.</em></h1>
+            <p className="mt-6 max-w-xl text-lg leading-8 text-ink/70">Use this form when none of the fixed packages or rentals quite fit. The more specific you are, the more useful the first reply will be.</p>
+          </div>
+          <div className="divide-y divide-ink/14">
+            {expectations.map((item, index) => (
+              <div key={item.title} className="grid gap-4 py-6 sm:grid-cols-[3rem_1fr]">
+                <div className="flex items-start justify-between sm:block">
+                  <span className="font-display text-5xl italic leading-none text-coral/28">0{index + 1}</span>
+                  <item.icon className="mt-3 h-5 w-5 text-pine" aria-hidden />
+                </div>
                 <div>
-                  <h2 className="font-bold text-ink">{item.title}</h2>
-                  <p className="mt-1 text-sm leading-6 text-ink/65">{item.body}</p>
+                  <h2 className="font-display text-3xl leading-none tracking-[-0.03em] text-ink">{item.title}</h2>
+                  <p className="mt-2 max-w-md text-sm leading-7 text-ink/65">{item.body}</p>
                 </div>
               </div>
             ))}
           </div>
         </MotionReveal>
-        <MotionReveal delay={0.1}>
+        <MotionReveal delay={0.1} className="lg:pt-8">
           <CustomTripForm />
         </MotionReveal>
       </section>

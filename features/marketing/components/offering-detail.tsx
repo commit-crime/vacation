@@ -8,7 +8,6 @@ import type { OfferingConfig } from '@/lib/shared/types/offerings'
 import { displayDateRange } from '@/lib/shared/utils/dates'
 import { formatMoney } from '@/lib/shared/utils/money'
 
-
 function structuredDataForOffering(offering: OfferingConfig) {
   const baseUrl = getAppUrl()
   const price = offering.type === 'rental' ? offering.nightlyRateCents / 100 : Math.min(...offering.departures.map((departure) => departure.pricePerPersonCents)) / 100
@@ -50,6 +49,16 @@ function pricingFacts(offering: OfferingConfig) {
   ]
 }
 
+function DetailFact({ icon: Icon, label, value }: { icon: typeof CalendarDays; label: string; value: string }) {
+  return (
+    <div className="border-l border-ink/16 pl-5">
+      <Icon className="h-5 w-5 text-coral" aria-hidden />
+      <h2 className="mt-3 editorial-label text-ink/52">{label}</h2>
+      <p className="mt-2 text-sm font-extrabold leading-6 text-ink">{value}</p>
+    </div>
+  )
+}
+
 export function OfferingDetail({ offering, policySummary }: { offering: OfferingConfig; policySummary: string }) {
   const listingHref = offering.type === 'package' ? '/packages' : '/rentals'
   const listingLabel = offering.type === 'package' ? 'Back to packages' : 'Back to rentals'
@@ -57,85 +66,90 @@ export function OfferingDetail({ offering, policySummary }: { offering: Offering
   const secondAlt = offering.imageAlts[1] ?? offering.imageAlts[0] ?? offering.title
 
   return (
-    <main id="main-content" className="bg-shell">
+    <main id="main-content" className="texture-grain bg-shell">
       <script type="application/ld+json" dangerouslySetInnerHTML={jsonLdScript(structuredDataForOffering(offering))} />
-      <section className="mx-auto max-w-7xl px-4 pb-16 pt-8 sm:px-6 lg:px-8">
-        <Link href={listingHref} className="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm font-bold text-pine hover:bg-ink/7">
+      <section className="mx-auto max-w-[92rem] px-4 pb-16 pt-6 sm:px-6 lg:px-10 lg:pb-24">
+        <Link href={listingHref} className="link-underline inline-flex items-center gap-2 py-3 text-[0.74rem] font-extrabold uppercase tracking-[0.16em] text-pine hover:text-coral">
           <ArrowLeft className="h-4 w-4" aria-hidden /> {listingLabel}
         </Link>
-        <div className="mt-6 grid gap-10 lg:grid-cols-[1.35fr_0.65fr] lg:items-start">
-          <div>
+
+        <div className="mt-5 grid gap-10 xl:grid-cols-[minmax(0,1.08fr)_26rem] xl:items-start">
+          <div className="min-w-0">
             <MotionReveal>
-              <div className="relative aspect-[16/10] overflow-hidden rounded-[2.5rem] shadow-xl">
-                <Image src={offering.imageKeys[0] ?? ''} alt={offering.imageAlts[0] ?? offering.title} fill priority sizes="(min-width: 1024px) 65vw, 100vw" className="object-cover" />
+              <div className="grid gap-7 border-b border-ink/16 pb-8 lg:grid-cols-[0.72fr_1fr] lg:items-end">
+                <div>
+                  <p className="flex items-center gap-2 editorial-label text-coral"><MapPin className="h-4 w-4" aria-hidden />{offering.destination}</p>
+                  <h1 className="mt-4 font-display text-6xl leading-[0.82] tracking-[-0.055em] text-ink sm:text-7xl">{offering.title}</h1>
+                </div>
+                <p className="max-w-xl text-lg leading-8 text-ink/70 lg:justify-self-end">{offering.summary}</p>
+              </div>
+              <div className="image-mat mt-8">
+                <div className="media-texture relative aspect-[16/10] overflow-hidden rounded-sm">
+                  <Image src={offering.imageKeys[0] ?? ''} alt={offering.imageAlts[0] ?? offering.title} fill priority sizes="(min-width: 1280px) 62vw, 100vw" className="image-fill object-cover" />
+                </div>
               </div>
             </MotionReveal>
-            <div className="mt-8 max-w-3xl">
-              <p className="flex items-center gap-2 text-sm font-black uppercase tracking-[0.18em] text-coral"><MapPin className="h-4 w-4" aria-hidden />{offering.destination}</p>
-              <h1 className="mt-3 font-display text-5xl font-black leading-[0.98] tracking-tight text-ink sm:text-6xl">{offering.title}</h1>
-              <p className="mt-5 text-xl leading-8 text-ink/72">{offering.summary}</p>
+
+            <div className="mt-10 grid gap-7 border-y border-ink/16 py-7 sm:grid-cols-3">
+              <DetailFact icon={CalendarDays} label={offering.type === 'package' ? 'Fixed dates' : 'Flexible dates'} value={offering.type === 'package' ? 'Choose a scheduled departure.' : `Stay ${offering.minNights}–${offering.maxNights} nights.`} />
+              <DetailFact icon={Users} label="Group size" value={offering.type === 'package' ? `${offering.minGuests}–${offering.maxGuests} travelers per booking` : `Up to ${offering.maxGuests} guests`} />
+              <DetailFact icon={ShieldCheck} label="Secure checkout" value="Stripe-hosted payment with policy review first." />
             </div>
 
-            <div className="mt-10 grid gap-4 sm:grid-cols-3">
-              <div className="rounded-3xl bg-white p-5 shadow-sm">
-                <CalendarDays className="h-6 w-6 text-coral" aria-hidden />
-                <h2 className="mt-3 text-sm font-black uppercase tracking-[0.14em] text-ink/60">{offering.type === 'package' ? 'Fixed dates' : 'Flexible dates'}</h2>
-                <p className="mt-2 font-bold text-ink">{offering.type === 'package' ? 'Choose a scheduled departure.' : `Stay ${offering.minNights}–${offering.maxNights} nights.`}</p>
+            <section aria-labelledby="about-offering" className="mt-12 grid gap-8 lg:grid-cols-[0.72fr_1.28fr]">
+              <div>
+                <p className="editorial-label text-coral">The experience</p>
+                <h2 id="about-offering" className="mt-3 font-display text-5xl leading-[0.9] tracking-[-0.045em] text-ink">What makes it worth the trip.</h2>
               </div>
-              <div className="rounded-3xl bg-white p-5 shadow-sm">
-                <Users className="h-6 w-6 text-coral" aria-hidden />
-                <h2 className="mt-3 text-sm font-black uppercase tracking-[0.14em] text-ink/60">Group size</h2>
-                <p className="mt-2 font-bold text-ink">{offering.type === 'package' ? `${offering.minGuests}–${offering.maxGuests} travelers per booking` : `Up to ${offering.maxGuests} guests`}</p>
-              </div>
-              <div className="rounded-3xl bg-white p-5 shadow-sm">
-                <ShieldCheck className="h-6 w-6 text-coral" aria-hidden />
-                <h2 className="mt-3 text-sm font-black uppercase tracking-[0.14em] text-ink/60">Secure checkout</h2>
-                <p className="mt-2 font-bold text-ink">Stripe-hosted payment with policy review first.</p>
-              </div>
-            </div>
-
-            <section aria-labelledby="about-offering" className="mt-12 rounded-[2rem] bg-white p-6 shadow-sm sm:p-8">
-              <h2 id="about-offering" className="font-display text-3xl font-black text-ink">The experience</h2>
-              <p className="mt-4 leading-8 text-ink/75">{offering.description}</p>
-              <div className="mt-8 grid gap-8 md:grid-cols-2">
-                <div>
-                  <h3 className="text-sm font-black uppercase tracking-[0.18em] text-coral">Highlights</h3>
-                  <ul className="mt-4 space-y-3">
-                    {offering.highlights.map((item) => (
-                      <li key={item} className="flex gap-3 text-sm leading-6 text-ink/75"><BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden />{item}</li>
-                    ))}
-                  </ul>
-                </div>
-                <div>
-                  <h3 className="text-sm font-black uppercase tracking-[0.18em] text-coral">Included</h3>
-                  <ul className="mt-4 space-y-3">
-                    {offering.inclusions.map((item) => (
-                      <li key={item} className="flex gap-3 text-sm leading-6 text-ink/75"><BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden />{item}</li>
-                    ))}
-                  </ul>
+              <div>
+                <p className="leading-8 text-ink/74">{offering.description}</p>
+                <div className="mt-8 grid gap-8 md:grid-cols-2">
+                  <div>
+                    <h3 className="editorial-label text-moss">Highlights</h3>
+                    <ul className="mt-4 space-y-3 border-t border-ink/14 pt-4">
+                      {offering.highlights.map((item) => (
+                        <li key={item} className="flex gap-3 text-sm leading-6 text-ink/75"><BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden />{item}</li>
+                      ))}
+                    </ul>
+                  </div>
+                  <div>
+                    <h3 className="editorial-label text-moss">Included</h3>
+                    <ul className="mt-4 space-y-3 border-t border-ink/14 pt-4">
+                      {offering.inclusions.map((item) => (
+                        <li key={item} className="flex gap-3 text-sm leading-6 text-ink/75"><BadgeCheck className="mt-0.5 h-5 w-5 shrink-0 text-pine" aria-hidden />{item}</li>
+                      ))}
+                    </ul>
+                  </div>
                 </div>
               </div>
             </section>
 
             {offering.type === 'package' ? (
-              <section aria-labelledby="departures" className="mt-8 rounded-[2rem] bg-pine p-6 text-shell shadow-sm sm:p-8">
-                <h2 id="departures" className="font-display text-3xl font-black">Departures and pricing</h2>
-                <div className="mt-6 grid gap-4 md:grid-cols-2">
+              <section aria-labelledby="departures" className="contour-lines mt-12 bg-pine p-6 text-shell sm:p-8">
+                <div className="flex flex-col justify-between gap-4 border-b border-shell/16 pb-5 sm:flex-row sm:items-end">
+                  <div>
+                    <p className="editorial-label text-sun">Capacity-controlled departures</p>
+                    <h2 id="departures" className="mt-2 font-display text-5xl leading-[0.9] tracking-[-0.045em]">Departures and pricing</h2>
+                  </div>
+                  <p className="max-w-sm text-sm leading-6 text-shell/64">Prices are recalculated server-side before checkout. Browser values are never trusted.</p>
+                </div>
+                <div className="grid divide-y divide-shell/14 md:grid-cols-2 md:divide-x md:divide-y-0">
                   {offering.departures.filter((departure) => departure.active).map((departure) => (
-                    <div key={departure.id} className="rounded-3xl border border-shell/15 p-5">
-                      <p className="font-bold">{displayDateRange(departure.startDate, departure.endDate)}</p>
-                      <p className="mt-2 text-2xl font-black text-sun">{formatMoney(departure.pricePerPersonCents)} <span className="text-sm font-bold text-shell/70">per person</span></p>
-                      <p className="mt-2 text-sm text-shell/70">Capacity: {departure.capacity} travelers</p>
+                    <div key={departure.id} className="py-6 md:px-7 md:first:pl-0">
+                      <p className="editorial-label text-shell/52">{displayDateRange(departure.startDate, departure.endDate)}</p>
+                      <p className="mt-3 font-display text-5xl leading-none tracking-[-0.04em] text-sun">{formatMoney(departure.pricePerPersonCents)}</p>
+                      <p className="mt-2 text-sm text-shell/70">per person · capacity {departure.capacity} travelers</p>
                     </div>
                   ))}
                 </div>
               </section>
             ) : (
-              <section aria-labelledby="rental-rules" className="mt-8 rounded-[2rem] bg-pine p-6 text-shell shadow-sm sm:p-8">
-                <h2 id="rental-rules" className="font-display text-3xl font-black">Stay rules and pricing</h2>
-                <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <section aria-labelledby="rental-rules" className="contour-lines mt-12 bg-pine p-6 text-shell sm:p-8">
+                <p className="editorial-label text-sun">Simple, flat pricing</p>
+                <h2 id="rental-rules" className="mt-2 font-display text-5xl leading-[0.9] tracking-[-0.045em]">Stay rules and pricing</h2>
+                <div className="mt-7 grid gap-px border border-shell/16 bg-shell/16 sm:grid-cols-2">
                   {pricingFacts(offering).map((fact) => (
-                    <p key={fact} className="rounded-3xl border border-shell/15 p-5 font-bold">{fact}</p>
+                    <p key={fact} className="bg-pine p-5 text-sm font-extrabold leading-6">{fact}</p>
                   ))}
                 </div>
                 {offering.blackoutRanges.length > 0 ? (
@@ -144,13 +158,16 @@ export function OfferingDetail({ offering, policySummary }: { offering: Offering
               </section>
             )}
 
-            <section aria-labelledby="policy" className="mt-8 rounded-[2rem] border border-coral/25 bg-[#fff7ef] p-6 sm:p-8">
-              <h2 id="policy" className="font-display text-3xl font-black text-ink">Cancellation policy</h2>
-              <p className="mt-3 leading-7 text-ink/75">{policySummary} You will be asked to acknowledge this policy before being redirected to Stripe Checkout.</p>
+            <section aria-labelledby="policy" className="mt-12 border-l-2 border-coral bg-sand/70 p-6 sm:p-8">
+              <p className="editorial-label text-coral">Before payment</p>
+              <h2 id="policy" className="mt-2 font-display text-4xl leading-none tracking-[-0.035em] text-ink">Cancellation policy</h2>
+              <p className="mt-4 max-w-3xl leading-7 text-ink/75">{policySummary} You will be asked to acknowledge this policy before being redirected to Stripe Checkout.</p>
             </section>
 
-            <div className="relative mt-8 aspect-[16/8] overflow-hidden rounded-[2rem] shadow-lg">
-              <Image src={secondImage ?? ''} alt={secondAlt} fill sizes="(min-width: 1024px) 65vw, 100vw" className="object-cover" />
+            <div className="image-mat mt-12">
+              <div className="media-texture relative aspect-[16/8] overflow-hidden rounded-sm">
+                <Image src={secondImage ?? ''} alt={secondAlt} fill sizes="(min-width: 1280px) 62vw, 100vw" className="image-fill object-cover" />
+              </div>
             </div>
           </div>
           <BookingPanel offering={offering} policySummary={policySummary} />

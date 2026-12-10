@@ -13,7 +13,7 @@ export function PrimaryNav({ className }: { className?: string }) {
   return (
     <nav aria-label="Primary" className={cn('flex items-center gap-1', className)}>
       {links.map((link) => (
-        <Link key={link.href} href={link.href} className="rounded-full px-3 py-2 text-sm font-bold text-ink/78 transition-colors hover:bg-ink/7 hover:text-ink">
+        <Link key={link.href} href={link.href} className="link-underline px-3 py-2 text-[0.72rem] font-extrabold uppercase tracking-[0.18em] text-ink/72 transition-colors hover:text-coral">
           {link.label}
         </Link>
       ))}

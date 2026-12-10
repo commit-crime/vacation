@@ -53,16 +53,16 @@ export function CustomTripForm() {
 
   if (submitted) {
     return (
-      <div role="status" className="rounded-[2rem] border border-pine/20 bg-white p-8 shadow-xl">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-coral">Inquiry received</p>
-        <h2 className="mt-3 font-display text-4xl font-black text-ink">We will take it from here.</h2>
+      <div role="status" className="border border-pine/25 bg-porcelain p-8 shadow-[0_28px_80px_rgb(20_33_28/0.12)]">
+        <p className="editorial-label text-coral">Inquiry received</p>
+        <h2 className="mt-3 font-display text-5xl leading-[0.9] tracking-[-0.045em] text-ink">We will take it from here.</h2>
         <p className="mt-4 leading-7 text-ink/70">Your custom-trip inquiry was sent to the team. Expect a reply at the email address you provided. No payment was collected.</p>
       </div>
     )
   }
 
   return (
-    <form onSubmit={form.handleSubmit(onSubmit)} className="rounded-[2rem] border border-ink/10 bg-white p-5 shadow-xl sm:p-7" aria-label="Custom trip inquiry">
+    <form onSubmit={form.handleSubmit(onSubmit)} className="border border-ink/16 bg-porcelain p-5 shadow-[0_28px_80px_rgb(20_33_28/0.12)] sm:p-7" aria-label="Custom trip inquiry">
       <div className="grid gap-5 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="name">Name</Label>

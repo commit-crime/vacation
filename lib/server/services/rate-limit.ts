@@ -10,8 +10,11 @@ function hashIdentity(value: string) {
 }
 
 export function getClientIp(request: Request) {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
-  return forwarded || request.headers.get('x-real-ip') || 'unknown'
+  const realIp = request.headers.get('x-real-ip')?.trim()
+  if (realIp) return realIp
+  const vercelForwarded = request.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim()
+  if (vercelForwarded) return vercelForwarded
+  return request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown'
 }
 
 export async function consumeRateLimit(input: {

@@ -21,20 +21,24 @@ const steps = [
 
 export function HowBookingWorks() {
   return (
-    <section className="bg-sand py-16 lg:py-24">
-      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-        <MotionReveal>
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-coral">How booking works</p>
-          <h2 className="mt-3 max-w-2xl font-display text-4xl font-black tracking-tight text-ink sm:text-5xl">Simple for travelers. Careful behind the scenes.</h2>
+    <section className="contour-lines bg-pine py-16 text-shell lg:py-24" aria-labelledby="how-booking-works">
+      <div className="mx-auto max-w-[92rem] px-4 sm:px-6 lg:px-10">
+        <MotionReveal className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-end">
+          <div>
+            <p className="editorial-label text-sun">How booking works</p>
+            <h2 id="how-booking-works" className="mt-3 font-display text-5xl leading-[0.9] tracking-[-0.045em] sm:text-6xl">Simple for travelers. Careful behind the scenes.</h2>
+          </div>
+          <p className="max-w-2xl text-sm leading-7 text-shell/68 lg:justify-self-end">Every reservation is backed by live inventory checks, secure payment verification, and clear operational guardrails — without turning booking into account administration.</p>
         </MotionReveal>
-        <div className="mt-10 grid gap-5 md:grid-cols-3">
+        <div className="mt-12 grid border-t border-shell/18 md:grid-cols-3">
           {steps.map((step, index) => (
-            <MotionReveal key={step.title} delay={index * 0.08} className="rounded-[2rem] border border-ink/10 bg-white p-6 shadow-sm">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-pine text-shell">
-                <step.icon className="h-6 w-6" aria-hidden />
+            <MotionReveal key={step.title} delay={index * 0.08} className="border-shell/18 py-8 md:border-l md:px-8 md:py-10 md:first:border-l-0 md:first:pl-0">
+              <div className="flex items-center justify-between gap-4">
+                <span className="font-display text-6xl italic leading-none text-shell/24">0{index + 1}</span>
+                <step.icon className="h-6 w-6 text-sun" aria-hidden />
               </div>
-              <h3 className="mt-5 font-display text-2xl font-black text-ink">{step.title}</h3>
-              <p className="mt-3 text-sm leading-6 text-ink/70">{step.body}</p>
+              <h3 className="mt-7 font-display text-3xl leading-none tracking-[-0.03em]">{step.title}</h3>
+              <p className="mt-4 text-sm leading-7 text-shell/68">{step.body}</p>
             </MotionReveal>
           ))}
         </div>

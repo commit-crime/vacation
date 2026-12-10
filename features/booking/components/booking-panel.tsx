@@ -122,13 +122,13 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
       : availability.result?.reasons.map((reason) => reasonMessages[reason]).join(' ')
 
   return (
-    <aside aria-labelledby="booking-panel-title" className="rounded-[2rem] border border-ink/12 bg-white p-5 shadow-xl lg:sticky lg:top-24">
+    <aside aria-labelledby="booking-panel-title" className="border border-ink/18 bg-porcelain p-5 shadow-[0_28px_80px_rgb(20_33_28/0.12)] sm:p-6 lg:sticky lg:top-24">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-black uppercase tracking-[0.18em] text-coral">Book this {offering.type}</p>
-          <h2 id="booking-panel-title" className="mt-2 font-display text-3xl font-black text-ink">Reserve your spot</h2>
+          <p className="editorial-label text-coral">Book this {offering.type}</p>
+          <h2 id="booking-panel-title" className="mt-2 font-display text-4xl leading-none tracking-[-0.035em] text-ink">Reserve your spot</h2>
         </div>
-        <span className="flex h-11 w-11 items-center justify-center rounded-full bg-sand text-pine" aria-hidden>
+        <span className="flex h-11 w-11 items-center justify-center border border-ink/18 bg-sand text-pine" aria-hidden>
           <CreditCard className="h-5 w-5" />
         </span>
       </div>
@@ -172,7 +172,7 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
           <ErrorMessage>{form.formState.errors.guestCount?.message}</ErrorMessage>
         </div>
 
-        <div aria-live="polite" className="rounded-2xl border border-ink/10 bg-shell p-4">
+        <div aria-live="polite" className="border border-ink/14 bg-shell/70 p-4">
           {availability.loading ? (
             <p className="flex items-center gap-2 text-sm font-bold text-pine"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking live availability…</p>
           ) : availability.result?.available && availability.result.pricing ? (
@@ -185,7 +185,7 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
                     : `${formatMoney(availability.result.pricing.unitAmountCents)} × ${availability.result.pricing.quantity} night${availability.result.pricing.quantity === 1 ? '' : 's'}${availability.result.pricing.fixedFeeCents ? ` + ${formatMoney(availability.result.pricing.fixedFeeCents)} fee` : ''}`}
                   {availability.result.remainingCapacity !== null && offering.type === 'package' ? <p className="mt-1">{availability.result.remainingCapacity} spots remaining</p> : null}
                 </div>
-                <p className="font-display text-3xl font-black text-ink">{formatMoney(availability.result.pricing.totalCents)}</p>
+                <p className="font-display text-4xl leading-none tracking-[-0.035em] text-ink">{formatMoney(availability.result.pricing.totalCents)}</p>
               </div>
             </div>
           ) : availabilityMessage ? (
@@ -213,7 +213,7 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
           </div>
         </div>
 
-        <div className="rounded-2xl bg-sand p-4">
+        <div className="border border-ink/12 bg-sand/75 p-4">
           <div className="flex items-start gap-3">
             <Controller
               control={form.control}

@@ -119,6 +119,26 @@ describe.skipIf(!integrationTestsEnabled)('cancellation integration', () => {
     expect(rows[0]?.status).toBe('cancelled_no_refund')
   })
 
+  it('treats cancellation after the cutoff as non-refundable and releases package inventory', async () => {
+    const { confirmCancellation } = await import('@/lib/server/services/cancellation')
+    const { evaluateAvailability } = await import('@/lib/server/services/availability')
+    const { reservations } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const { reservation, rawToken, offering, departure } = await insertConfirmedPackage()
+    const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    const later = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
+    await db.update(reservations).set({ startDate: soon, endDate: later, guestCount: departure.capacity }).where(eq(reservations.id, reservation.id))
+
+    const before = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
+    expect(before.available).toBe(false)
+    const result = await confirmCancellation({ reservationId: reservation.id, token: rawToken })
+    expect(result.status).toBe('cancelled_no_refund')
+    expect(stripeMocks.createRefund).not.toHaveBeenCalled()
+    const after = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
+    expect(after.available).toBe(true)
+    expect(after.remainingCapacity).toBe(departure.capacity)
+  })
+
   it('rejects tampered cancellation tokens generically', async () => {
     const { confirmCancellation } = await import('@/lib/server/services/cancellation')
     const { reservation } = await insertConfirmedPackage()

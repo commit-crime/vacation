@@ -17,6 +17,20 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' }
 }
 
+function SectionHeading({ eyebrow, title, href, linkLabel }: { eyebrow: string; title: string; href: string; linkLabel: string }) {
+  return (
+    <MotionReveal className="flex flex-col justify-between gap-5 border-b border-ink/16 pb-7 sm:flex-row sm:items-end">
+      <div>
+        <p className="editorial-label text-coral">{eyebrow}</p>
+        <h2 className="mt-3 font-display text-5xl leading-[0.9] tracking-[-0.045em] text-ink sm:text-6xl">{title}</h2>
+      </div>
+      <Link href={href} className="link-underline inline-flex items-center gap-2 text-[0.74rem] font-extrabold uppercase tracking-[0.16em] text-pine hover:text-coral">
+        {linkLabel} <ArrowRight className="h-4 w-4" aria-hidden />
+      </Link>
+    </MotionReveal>
+  )
+}
+
 export default function HomePage() {
   const packages = packageOfferings().slice(0, 3)
   const rentals = rentalOfferings().slice(0, 3)
@@ -24,36 +38,27 @@ export default function HomePage() {
   return (
     <main id="main-content">
       <HomeHero />
-      <section className="bg-white py-16 lg:py-24" aria-labelledby="featured-packages">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <MotionReveal className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-coral">Fixed-date packages</p>
-              <h2 id="featured-packages" className="mt-3 font-display text-4xl font-black tracking-tight text-ink sm:text-5xl">Big trips, already thought through.</h2>
-            </div>
-            <Link href="/packages" className="inline-flex items-center gap-2 font-black text-pine hover:text-coral">View all packages <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-          </MotionReveal>
-          <div className="mt-10"><OfferingGrid offerings={packages} priorityCount={1} /></div>
+      <section className="bg-shell py-16 lg:py-24" aria-labelledby="featured-packages">
+        <div className="mx-auto max-w-[92rem] px-4 sm:px-6 lg:px-10">
+          <SectionHeading eyebrow="Fixed-date packages" title="Big trips, already thought through." href="/packages" linkLabel="View all packages" />
+          <div className="mt-12"><OfferingGrid offerings={packages} priorityCount={1} /></div>
         </div>
       </section>
-      <section className="bg-shell py-16 lg:py-24" aria-labelledby="featured-rentals">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <MotionReveal className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.2em] text-coral">Vacation rentals</p>
-              <h2 id="featured-rentals" className="mt-3 font-display text-4xl font-black tracking-tight text-ink sm:text-5xl">A home base for the whole crew.</h2>
-            </div>
-            <Link href="/rentals" className="inline-flex items-center gap-2 font-black text-pine hover:text-coral">View all rentals <ArrowRight className="h-4 w-4" aria-hidden /></Link>
-          </MotionReveal>
-          <div className="mt-10"><OfferingGrid offerings={rentals} /></div>
+      <section className="border-y border-ink/12 bg-[#ece3d1] py-16 lg:py-24" aria-labelledby="featured-rentals">
+        <div className="mx-auto max-w-[92rem] px-4 sm:px-6 lg:px-10">
+          <SectionHeading eyebrow="Vacation rentals" title="A home base for the whole crew." href="/rentals" linkLabel="View all rentals" />
+          <div className="mt-12"><OfferingGrid offerings={rentals} /></div>
         </div>
       </section>
       <HowBookingWorks />
       <TestimonialsSection />
       <CustomTripCta />
-      <section className="bg-shell py-16 text-center">
-        <p className="mx-auto max-w-2xl px-4 font-display text-3xl font-black text-ink">Ready when you are — browse transparent trips, check live availability, and book without creating an account.</p>
-        <Link href="/packages" className={cn(buttonVariants({ size: 'lg' }), 'mt-7')}>Start exploring</Link>
+      <section className="texture-grain bg-shell py-18 text-center lg:py-24">
+        <div className="mx-auto max-w-4xl px-4">
+          <p className="editorial-label text-coral">Ready when you are</p>
+          <p className="mt-4 font-display text-5xl leading-[0.9] tracking-[-0.045em] text-ink sm:text-6xl">Browse transparent trips, check live availability, and book without creating an account.</p>
+          <Link href="/packages" className={cn(buttonVariants({ size: 'lg' }), 'mt-8')}>Start exploring</Link>
+        </div>
       </section>
     </main>
   )
