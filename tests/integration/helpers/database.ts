@@ -1,19 +1,67 @@
+import EmbeddedPostgres from 'embedded-postgres'
+import { mkdtempSync } from 'node:fs'
+import net from 'node:net'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { afterAll } from 'vitest'
 import type { NodePgDatabase } from 'drizzle-orm/node-postgres'
 import type * as schema from '@/lib/server/db/schema'
 
 export const integrationDatabaseUrl = process.env.TEST_DATABASE_URL
-export const integrationTestsEnabled = Boolean(integrationDatabaseUrl)
+export const integrationTestsEnabled = true
 
 export type IntegrationDb = NodePgDatabase<typeof schema>
 
-export async function setupIntegrationDatabase(): Promise<IntegrationDb> {
-  if (!integrationDatabaseUrl) throw new Error('TEST_DATABASE_URL is required for integration tests')
-  const databaseName = new URL(integrationDatabaseUrl).pathname
-  if (!/test|integration/i.test(databaseName)) {
-    throw new Error('TEST_DATABASE_URL must point to a disposable database whose name includes test or integration')
+const embeddedClusters: EmbeddedPostgres[] = []
+
+async function freePort() {
+  const server = net.createServer()
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const address = server.address()
+  if (!address || typeof address === 'string') throw new Error('Unable to allocate embedded PostgreSQL port')
+  const port = address.port
+  await new Promise<void>((resolve, reject) => server.close((error) => (error ? reject(error) : resolve())))
+  return port
+}
+
+async function startEmbeddedPostgres() {
+  const port = await freePort()
+  const cluster = new EmbeddedPostgres({
+    databaseDir: mkdtempSync(path.join(tmpdir(), 'vacation-integration-pg-')),
+    user: 'postgres',
+    password: 'password',
+    port,
+    persistent: false,
+    autoRehydrateSymlinks: true,
+    onLog: () => undefined,
+    onError: () => undefined
+  })
+  embeddedClusters.push(cluster)
+  await cluster.initialise()
+  await cluster.start()
+  return `postgresql://postgres:password@127.0.0.1:${port}/postgres`
+}
+
+afterAll(async () => {
+  const globalForDatabase = globalThis as { __vacationPool?: { end: () => Promise<void> }; __vacationDb?: unknown }
+  if (globalForDatabase.__vacationPool) await globalForDatabase.__vacationPool.end()
+  delete globalForDatabase.__vacationPool
+  delete globalForDatabase.__vacationDb
+  while (embeddedClusters.length > 0) {
+    const cluster = embeddedClusters.pop()
+    if (cluster) await cluster.stop()
   }
-  process.env.DATABASE_URL = integrationDatabaseUrl
+})
+
+export async function setupIntegrationDatabase(): Promise<IntegrationDb> {
+  const connectionString = integrationDatabaseUrl ?? (await startEmbeddedPostgres())
+  if (integrationDatabaseUrl) {
+    const databaseName = new URL(connectionString).pathname
+    if (!/test|integration/i.test(databaseName)) {
+      throw new Error('TEST_DATABASE_URL must point to a disposable database whose name includes test or integration')
+    }
+  }
+  process.env.DATABASE_URL = connectionString
   const [{ getDb }, { migrate }] = await Promise.all([
     import('@/lib/server/db/client'),
     import('drizzle-orm/node-postgres/migrator')

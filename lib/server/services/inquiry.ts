@@ -16,11 +16,16 @@ export async function verifyTurnstileToken(token: string | undefined, remoteIp?:
 
   const body = new URLSearchParams({ secret, response: token })
   if (remoteIp && remoteIp !== 'unknown') body.set('remoteip', remoteIp)
-  const response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
-    method: 'POST',
-    body,
-    cache: 'no-store'
-  })
+  let response: Response
+  try {
+    response = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+      method: 'POST',
+      body,
+      cache: 'no-store'
+    })
+  } catch {
+    throw new ServiceError(502, 'spam_verification_unavailable', 'Spam protection could not be verified. Please try again.')
+  }
   if (!response.ok) throw new ServiceError(502, 'spam_verification_unavailable', 'Spam protection could not be verified. Please try again.')
   const result = (await response.json()) as TurnstileVerifyResponse
   if (!result.success) throw new ServiceError(400, 'spam_verification_failed', 'Spam protection verification failed. Please try again.')

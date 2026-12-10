@@ -1,0 +1,21 @@
+import { expect, type Page } from '@playwright/test'
+
+async function fillIfVisible(page: Page, selector: string, value: string) {
+  const field = page.locator(selector).first()
+  if (await field.isVisible({ timeout: 1500 }).catch(() => false)) await field.fill(value)
+}
+
+export async function completeHostedStripeCheckout(page: Page) {
+  await expect(page).toHaveURL(/checkout\.stripe\.com/, { timeout: 20_000 })
+
+  const cardNumberFrame = page.frameLocator('iframe[title="Secure card number input frame"]')
+  const expiryFrame = page.frameLocator('iframe[title="Secure expiration date input frame"]')
+  const cvcFrame = page.frameLocator('iframe[title="Secure CVC input frame"]')
+  await cardNumberFrame.locator('[name="cardnumber"], [autocomplete="cc-number"], input').fill('4242424242424242', { timeout: 20_000 })
+  await expiryFrame.locator('[name="exp-date"], [autocomplete="cc-exp"], input').fill('12/34')
+  await cvcFrame.locator('[name="cvc"], [autocomplete="cc-csc"], input').fill('123')
+
+  await fillIfVisible(page, 'input[name="name"], input[autocomplete="cc-name"]', 'E2E Test Cardholder')
+  await fillIfVisible(page, 'input[name="postal"], input[autocomplete="postal-code"], input[placeholder*="ZIP"], input[placeholder*="Postal"]', '12345')
+  await page.getByRole('button', { name: /^pay\b|complete order|subscribe/i }).last().click()
+}

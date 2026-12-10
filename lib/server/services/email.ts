@@ -160,6 +160,7 @@ async function sendCustomerConfirmation(reservation: Reservation, cancellationTo
   const cancellationUrl = `${getAppUrl()}/cancel/${reservation.id}#${cancellationToken}`
   const text = [
     `Your ${reservation.offeringTitle} booking is confirmed.`,
+    reservation.destination ? `Destination: ${reservation.destination}` : null,
     `Dates: ${displayDateRange(reservation.startDate, reservation.endDate)}`,
     `Guests: ${reservation.guestCount}`,
     `Total paid: ${formatMoney(reservation.amountTotalCents, reservation.currency)}`,

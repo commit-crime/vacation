@@ -29,6 +29,49 @@ vi.mock('@/lib/server/services/stripe', async (importOriginal) => {
     expireCheckoutSession: stripeMocks.expireCheckoutSession,
     createRefund: stripeMocks.createRefund
   }
+  it('reconciles a full successful Stripe refund into the terminal refunded state', async () => {
+    const { processStripeEvent } = await import('@/lib/server/services/stripe-webhook')
+    const { reservations } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const { packageOfferings } = await import('@/lib/server/config/offerings')
+    const offering = packageOfferings()[0]
+    const departure = offering?.departures[0]
+    if (!offering || !departure) throw new Error('Missing package fixture')
+    const inserted = await db.insert(reservations).values({
+      ...reservationInsertFixture({
+        offeringId: offering.id,
+        offeringTitle: offering.title,
+        offeringType: 'package',
+        departureId: departure.id,
+        startDate: departure.startDate,
+        endDate: departure.endDate,
+        guestCount: 1,
+        status: 'cancelled_refund_pending',
+        amountTotalCents: 180000,
+        stripePaymentIntentId: 'pi_manual_refund',
+        timezone: offering.timezone,
+        cancellationPolicySnapshot: offering.cancellationPolicy
+      }),
+      cancelledAt: new Date()
+    }).returning()
+    const reservation = inserted[0]
+    if (!reservation) throw new Error('Expected refund-pending fixture')
+    stripeMocks.listRefunds.mockResolvedValue({ data: [{ id: 're_full', amount: 180000, status: 'succeeded' }] })
+
+    await processStripeEvent(stripeEvent('evt_refund_updated', 'refund.updated', {
+      id: 're_full',
+      object: 'refund',
+      amount: 180000,
+      status: 'succeeded',
+      payment_intent: 'pi_manual_refund'
+    }))
+
+    const rows = await db.select().from(reservations).where(eq(reservations.id, reservation.id)).limit(1)
+    expect(rows[0]?.status).toBe('cancelled_refunded')
+    expect(rows[0]?.amountRefundedCents).toBe(180000)
+    expect(rows[0]?.stripeRefundId).toBe('re_full')
+  })
+
 })
 
 vi.mock('@/lib/server/services/email', () => emailMocks)
@@ -182,4 +225,47 @@ describe.skipIf(!integrationTestsEnabled)('stripe webhook integration', () => {
     expect(emailMocks.sendPaymentExceptionAlert).toHaveBeenCalledTimes(1)
     expect(emailMocks.sendBookingConfirmationEmails).not.toHaveBeenCalled()
   })
+  it('reconciles a full successful Stripe refund into the terminal refunded state', async () => {
+    const { processStripeEvent } = await import('@/lib/server/services/stripe-webhook')
+    const { reservations } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const { packageOfferings } = await import('@/lib/server/config/offerings')
+    const offering = packageOfferings()[0]
+    const departure = offering?.departures[0]
+    if (!offering || !departure) throw new Error('Missing package fixture')
+    const inserted = await db.insert(reservations).values({
+      ...reservationInsertFixture({
+        offeringId: offering.id,
+        offeringTitle: offering.title,
+        offeringType: 'package',
+        departureId: departure.id,
+        startDate: departure.startDate,
+        endDate: departure.endDate,
+        guestCount: 1,
+        status: 'cancelled_refund_pending',
+        amountTotalCents: 180000,
+        stripePaymentIntentId: 'pi_manual_refund',
+        timezone: offering.timezone,
+        cancellationPolicySnapshot: offering.cancellationPolicy
+      }),
+      cancelledAt: new Date()
+    }).returning()
+    const reservation = inserted[0]
+    if (!reservation) throw new Error('Expected refund-pending fixture')
+    stripeMocks.listRefunds.mockResolvedValue({ data: [{ id: 're_full', amount: 180000, status: 'succeeded' }] })
+
+    await processStripeEvent(stripeEvent('evt_refund_updated', 'refund.updated', {
+      id: 're_full',
+      object: 'refund',
+      amount: 180000,
+      status: 'succeeded',
+      payment_intent: 'pi_manual_refund'
+    }))
+
+    const rows = await db.select().from(reservations).where(eq(reservations.id, reservation.id)).limit(1)
+    expect(rows[0]?.status).toBe('cancelled_refunded')
+    expect(rows[0]?.amountRefundedCents).toBe(180000)
+    expect(rows[0]?.stripeRefundId).toBe('re_full')
+  })
+
 })

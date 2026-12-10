@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test'
 test.describe('public multi-page experience', () => {
   test('home page exposes global navigation and catalog entry points', async ({ page }) => {
     await page.goto('/')
+    if ((page.viewportSize()?.width ?? 1024) < 768) await page.getByText('Menu', { exact: true }).click()
     await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
     await expect(page.getByRole('heading', { name: /Trips that feel big/i })).toBeVisible()
     await expect(page.getByRole('link', { name: /Explore packages/i }).first()).toBeVisible()
@@ -13,7 +14,7 @@ test.describe('public multi-page experience', () => {
     await page.goto('/packages/cancun-spring-break')
     await expect(page).toHaveTitle(/Cancun Spring Break/)
     await expect(page.getByRole('heading', { name: 'Cancun Spring Break' })).toBeVisible()
-    await expect(page.getByLabel('Departure')).toBeVisible()
+    await expect(page.getByLabel('Departure', { exact: true })).toBeVisible()
     await expect(page.getByLabel('Lead traveler name')).toBeVisible()
     await expect(page.getByText(/I understand and accept the cancellation policy/i)).toBeVisible()
   })
@@ -31,7 +32,7 @@ test.describe('public multi-page experience', () => {
     await page.getByLabel('Name').fill('Jordan')
     await page.getByRole('button', { name: /Send custom-trip inquiry/i }).click()
     await expect(page.getByText('Enter a valid email address.')).toBeVisible()
-    await expect(page.getByText(/String must contain at least 2 character/i).first()).toBeVisible()
+    await expect(page.getByText('Enter at least 2 characters.').first()).toBeVisible()
   })
 
   test('booking controls are reachable by keyboard', async ({ page }) => {
@@ -39,9 +40,22 @@ test.describe('public multi-page experience', () => {
     let focused = false
     for (let index = 0; index < 40; index += 1) {
       await page.keyboard.press('Tab')
-      focused = await page.getByLabel('Departure').evaluate((element) => element === document.activeElement)
+      focused = await page.getByLabel('Departure', { exact: true }).evaluate((element) => element === document.activeElement)
       if (focused) break
     }
     expect(focused).toBe(true)
   })
+  test('public pages render without browser console errors', async ({ page }) => {
+    const consoleErrors: string[] = []
+    page.on('console', (message) => {
+      if (message.type() === 'error') consoleErrors.push(message.text())
+    })
+    page.on('pageerror', (error) => consoleErrors.push(error.message))
+    for (const path of ['/', '/packages', '/rentals', '/custom-trip', '/faq', '/packages/cancun-spring-break']) {
+      await page.goto(path)
+      await expect(page.locator('body')).toBeVisible()
+    }
+    expect(consoleErrors).toEqual([])
+  })
+
 })

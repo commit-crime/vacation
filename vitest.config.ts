@@ -1,12 +1,11 @@
 import path from 'node:path'
 import { defineConfig } from 'vitest/config'
-import tsconfigPaths from 'vite-tsconfig-paths'
 
 export default defineConfig({
-  plugins: [tsconfigPaths()],
   resolve: {
+    tsconfigPaths: true,
     alias: {
-      'server-only': path.resolve(__dirname, 'tests/server-only-stub.ts')
+      'server-only': path.resolve(import.meta.dirname, 'tests/server-only-stub.ts')
     }
   },
   test: {

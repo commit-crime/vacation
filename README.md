@@ -44,7 +44,7 @@ npm test
 npm run build
 ```
 
-Integration tests are written for a real PostgreSQL database and are skipped unless `TEST_DATABASE_URL` is set. Use a disposable database whose name contains `test` or `integration`:
+Integration tests run against real PostgreSQL. By default they start an isolated embedded PostgreSQL cluster automatically. To test a specific disposable external database instead, set `TEST_DATABASE_URL`; its database name must contain `test` or `integration`:
 
 ```sh
 TEST_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/vacation_test npm run test:integration

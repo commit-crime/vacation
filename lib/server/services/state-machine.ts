@@ -1,3 +1,5 @@
+import 'server-only'
+
 import type { ReservationStatus } from '@/lib/shared/types/booking'
 
 const allowedTransitions: Record<ReservationStatus, ReservationStatus[]> = {

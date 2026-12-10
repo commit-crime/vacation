@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CheckoutRequestInput } from '@/lib/shared/schemas/checkout'
 import { cleanIntegrationDatabase, integrationTestsEnabled, reservationInsertFixture, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
 
 const stripeMocks = vi.hoisted(() => ({
@@ -42,31 +43,36 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
     process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64')
   })
 
-  async function createPackageInput(guestCount = 1, idempotencyKey = crypto.randomUUID()) {
+  async function packageFixture() {
     const { packageOfferings } = await import('@/lib/server/config/offerings')
     const offering = packageOfferings()[0]
     const departure = offering?.departures[0]
     if (!offering || !departure) throw new Error('Missing package fixture')
+    return { offering, departure }
+  }
+
+  function checkoutInput(overrides: Pick<CheckoutRequestInput, 'offeringId'> & Partial<CheckoutRequestInput>): CheckoutRequestInput {
     return {
-      input: {
-        offeringId: offering.id,
-        departureId: departure.id,
-        startDate: null,
-        endDate: null,
-        guestCount,
-        policyAcknowledged: true as const,
-        customer: { name: 'Integration Customer', email: `customer-${idempotencyKey}@example.com` },
-        idempotencyKey
-      },
-      offering,
-      departure
+      departureId: null,
+      startDate: null,
+      endDate: null,
+      guestCount: 1,
+      policyAcknowledged: true as const,
+      customer: { name: 'Integration Customer', email: `customer-${crypto.randomUUID()}@example.com` },
+      idempotencyKey: crypto.randomUUID(),
+      ...overrides
     }
+  }
+
+  async function packageCheckoutInput(guestCount = 1) {
+    const { offering, departure } = await packageFixture()
+    return { input: checkoutInput({ offeringId: offering.id, departureId: departure.id, guestCount }), offering, departure }
   }
 
   it('creates a package hold and reduces remaining capacity', async () => {
     const { createCheckout } = await import('@/lib/server/services/checkout')
     const { evaluateAvailability } = await import('@/lib/server/services/availability')
-    const { input, offering, departure } = await createPackageInput(2)
+    const { input, offering, departure } = await packageCheckoutInput(2)
 
     const result = await createCheckout(input)
     expect(result.reservationId).toBeTruthy()
@@ -82,16 +88,12 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
     const rental = rentalOfferings()[0]
     if (!rental) throw new Error('Missing rental fixture')
 
-    await createCheckout({
+    await createCheckout(checkoutInput({
       offeringId: rental.id,
-      departureId: null,
       startDate: '2027-03-12',
       endDate: '2027-03-15',
-      guestCount: 4,
-      policyAcknowledged: true,
-      customer: { name: 'Integration Customer', email: 'rental@example.com' },
-      idempotencyKey: crypto.randomUUID()
-    })
+      guestCount: 4
+    }))
 
     const overlap = await evaluateAvailability({ offeringId: rental.id, startDate: '2027-03-14', endDate: '2027-03-17', guestCount: 2 })
     expect(overlap.available).toBe(false)
@@ -101,10 +103,10 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
     expect(backToBack.reasons).not.toContain('overlapping_reservation')
   })
 
-  it('prevents two simultaneous checkout attempts from consuming final capacity', async () => {
+  it('prevents two simultaneous package checkout attempts from consuming final capacity', async () => {
     const { createCheckout } = await import('@/lib/server/services/checkout')
     const { reservations } = await import('@/lib/server/db/schema')
-    const { input, offering, departure } = await createPackageInput(1)
+    const { input, offering, departure } = await packageCheckoutInput(1)
     await db.insert(reservations).values(
       reservationInsertFixture({
         offeringId: offering.id,
@@ -123,12 +125,27 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
     const results = await Promise.allSettled([createCheckout(input), createCheckout(second)])
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
+    const rejection = results.find((result) => result.status === 'rejected')
+    expect(rejection?.status === 'rejected' ? rejection.reason : null).toMatchObject({ code: 'inventory_unavailable' })
+  })
+
+  it('prevents two simultaneous rental checkout attempts for the same dates', async () => {
+    const { createCheckout } = await import('@/lib/server/services/checkout')
+    const { rentalOfferings } = await import('@/lib/server/config/offerings')
+    const rental = rentalOfferings()[0]
+    if (!rental) throw new Error('Missing rental fixture')
+    const first = checkoutInput({ offeringId: rental.id, startDate: '2027-04-10', endDate: '2027-04-13', guestCount: 2 })
+    const second = checkoutInput({ offeringId: rental.id, startDate: '2027-04-10', endDate: '2027-04-13', guestCount: 2 })
+
+    const results = await Promise.allSettled([createCheckout(first), createCheckout(second)])
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
   })
 
   it('does not create duplicate reservations for a duplicate client idempotency key', async () => {
     const { createCheckout } = await import('@/lib/server/services/checkout')
     const { reservations } = await import('@/lib/server/db/schema')
-    const { input } = await createPackageInput(1)
+    const { input } = await packageCheckoutInput(1)
 
     const first = await createCheckout(input)
     const second = await createCheckout(input)
@@ -140,7 +157,7 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
   it('ignores expired holds in availability even before cleanup runs', async () => {
     const { evaluateAvailability } = await import('@/lib/server/services/availability')
     const { reservations } = await import('@/lib/server/db/schema')
-    const { offering, departure } = await createPackageInput(1)
+    const { offering, departure } = await packageFixture()
     await db.insert(reservations).values(
       reservationInsertFixture({
         offeringId: offering.id,
@@ -160,5 +177,30 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
     const availability = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
     expect(availability.available).toBe(true)
     expect(availability.remainingCapacity).toBe(departure.capacity)
+  })
+
+  it('rejects checkout creation when cancellation-policy acknowledgment is false', async () => {
+    const { POST } = await import('@/app/api/checkout/route')
+    const { input } = await packageCheckoutInput(1)
+    const response = await POST(new Request('http://localhost/api/checkout', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.30' },
+      body: JSON.stringify({ ...input, policyAcknowledged: false })
+    }))
+    expect(response.status).toBe(400)
+    const { reservations } = await import('@/lib/server/db/schema')
+    expect(await db.select().from(reservations)).toHaveLength(0)
+  })
+
+  it('compensates the hold when Stripe checkout creation fails', async () => {
+    const { createCheckout } = await import('@/lib/server/services/checkout')
+    const { reservations } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const { input } = await packageCheckoutInput(1)
+    stripeMocks.createCheckoutSession.mockRejectedValueOnce(new Error('stripe unavailable'))
+
+    await expect(createCheckout(input)).rejects.toMatchObject({ code: 'payment_startup_failed' })
+    const rows = await db.select().from(reservations).where(eq(reservations.idempotencyKey, input.idempotencyKey)).limit(1)
+    expect(rows[0]?.status).toBe('expired')
   })
 })

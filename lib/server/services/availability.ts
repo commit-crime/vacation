@@ -95,8 +95,9 @@ function validatePackageBasics(
     ? offering.departures.find((candidate) => candidate.id === input.departureId)
     : undefined
 
+  const todayInOfferingZone = DateTime.now().setZone(offering.timezone).toISODate()
   if (!departure) reasons.push('missing_departure')
-  else if (!departure.active) reasons.push('inactive_departure')
+  else if (!departure.active || (todayInOfferingZone !== null && departure.startDate < todayInOfferingZone)) reasons.push('inactive_departure')
 
   if (!Number.isInteger(input.guestCount) || input.guestCount < offering.minGuests || input.guestCount > offering.maxGuests) {
     reasons.push('invalid_guest_count')
@@ -116,7 +117,8 @@ function validateRentalBasics(rental: RentalOfferingConfig, input: AvailabilityI
   } else {
     const start = DateTime.fromISO(startDate, { zone: 'utc' })
     const end = DateTime.fromISO(endDate, { zone: 'utc' })
-    if (!start.isValid || !end.isValid || endDate <= startDate) {
+    const todayInRentalZone = DateTime.now().setZone(rental.timezone).toISODate()
+    if (!start.isValid || !end.isValid || endDate <= startDate || (todayInRentalZone !== null && startDate < todayInRentalZone)) {
       reasons.push('invalid_date_range')
     } else {
       nights = nightCount(startDate, endDate)
