@@ -2,6 +2,8 @@ import Link from 'next/link'
 import type { Metadata } from 'next'
 import { ArrowRight } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { EditorialInterlude } from '@/features/marketing/components/editorial-interlude'
+import { DestinationTicker } from '@/features/marketing/components/destination-ticker'
 import { CustomTripCta } from '@/features/marketing/components/custom-trip-cta'
 import { HomeHero } from '@/features/marketing/components/home-hero'
 import { HowBookingWorks } from '@/features/marketing/components/how-booking-works'
@@ -38,6 +40,8 @@ export default function HomePage() {
   return (
     <main id="main-content">
       <HomeHero />
+      <DestinationTicker />
+      <EditorialInterlude />
       <section className="bg-shell py-16 lg:py-24" aria-labelledby="featured-packages">
         <div className="mx-auto max-w-[92rem] px-4 sm:px-6 lg:px-10">
           <SectionHeading eyebrow="Fixed-date packages" title="Big trips, already thought through." href="/packages" linkLabel="View all packages" />

@@ -76,8 +76,8 @@ const configuredOfferings: OfferingConfig[] = [
     summary: 'Four nights of beach time, boat days, and guided nightlife with a small-group host.',
     description:
       'A high-energy but carefully organized spring break built for friend groups who want the classic Cancun week without piecing together every detail themselves. Days are anchored by the beach and optional excursions; evenings include hosted meetups and vetted nightlife recommendations. The group size stays small enough that travelers can actually meet people instead of disappearing into a crowd.',
-    imageKeys: ['/media/packages/cancun-hero.png', '/media/packages/cancun-detail.png'],
-    imageAlts: ['Turquoise Cancun shoreline at golden hour', 'Warm sunset over the Cancun coast'],
+    imageKeys: ['/media/packages/cancun-hero.jpg', '/media/packages/cancun-detail.jpg'],
+    imageAlts: ['Palm trees, white sand, and turquoise water at a tropical beach', 'Turquoise water wrapping around a dramatic coastal cove'],
     timezone: 'America/Cancun',
     minGuests: 1,
     maxGuests: 8,
@@ -113,8 +113,8 @@ const configuredOfferings: OfferingConfig[] = [
     summary: 'A winter-long-weekend adventure with waterfalls, black-sand beaches, hot springs, and aurora chasing.',
     description:
       'A compact winter escape designed for students who want a big trip without a complicated planning lift. The itinerary balances iconic south-coast landscapes with flexible aurora viewing, recovery time in geothermal water, and practical cold-weather guidance. It is active, social, and built around realistic winter conditions rather than an overpacked checklist.',
-    imageKeys: ['/media/packages/iceland-hero.png', '/media/packages/iceland-detail.png'],
-    imageAlts: ['Aurora over dark Icelandic mountains', 'Winter Icelandic coastline beneath green aurora'],
+    imageKeys: ['/media/packages/iceland-hero.jpg', '/media/packages/iceland-detail.jpg'],
+    imageAlts: ['Green and violet northern lights over a snowy landscape', 'A starry night sky over snow-covered mountains'],
     timezone: 'Atlantic/Reykjavik',
     minGuests: 1,
     maxGuests: 6,
@@ -142,8 +142,8 @@ const configuredOfferings: OfferingConfig[] = [
     summary: 'A bright, group-friendly beach house with quick sand access and space for a full crew.',
     description:
       'A relaxed coastal base for friend groups that want their own space instead of a hotel corridor. The house is set up for easy beach days, shared meals, and low-friction check-in, with transparent nightly pricing and simple house rules. It works equally well for a long weekend or a full week away.',
-    imageKeys: ['/media/rentals/beach-house-hero.png', '/media/rentals/beach-house-detail.png'],
-    imageAlts: ['Beach house near the Gulf shoreline at sunset', 'Colorful Gulf coast beach house in warm light'],
+    imageKeys: ['/media/rentals/beach-house-hero.jpg', '/media/rentals/beach-house-detail.jpg'],
+    imageAlts: ['A bright group-friendly beach house with a pool and palm trees', 'A modern open-plan vacation home interior'],
     timezone: 'America/Chicago',
     nightlyRateCents: 28500,
     fixedFeeCents: 15000,
@@ -165,8 +165,8 @@ const configuredOfferings: OfferingConfig[] = [
     summary: 'A cozy mountain loft close to lifts, coffee, and winter-night plans.',
     description:
       'A simple, comfortable mountain stay for ski weekends and snow-season escapes. The loft keeps logistics easy: close access to town, enough room for a small group, and a straightforward nightly rate. It is ideal for travelers who care more about time outside and a reliable home base than unnecessary resort extras.',
-    imageKeys: ['/media/rentals/alpine-loft-hero.png', '/media/rentals/alpine-loft-detail.png'],
-    imageAlts: ['Warm alpine cabin beneath snowy peaks', 'Mountain lodging glowing at dusk'],
+    imageKeys: ['/media/rentals/alpine-loft-hero.jpg', '/media/rentals/alpine-loft-detail.jpg'],
+    imageAlts: ['A warm cabin glowing beside snowy trees and a still alpine lake', 'A bright modern loft living room with leather seating'],
     timezone: 'America/Denver',
     nightlyRateCents: 24000,
     fixedFeeCents: 12500,

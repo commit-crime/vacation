@@ -120,9 +120,16 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
     : availability.result?.available
       ? null
       : availability.result?.reasons.map((reason) => reasonMessages[reason]).join(' ')
+  const availabilityStateKey = availability.loading
+    ? 'loading'
+    : availability.result?.available
+      ? 'available'
+      : availabilityMessage
+        ? 'unavailable'
+        : 'idle'
 
   return (
-    <aside aria-labelledby="booking-panel-title" className="border border-ink/18 bg-porcelain p-5 shadow-[0_28px_80px_rgb(20_33_28/0.12)] sm:p-6 lg:sticky lg:top-24">
+    <aside aria-labelledby="booking-panel-title" className="relative overflow-hidden border border-ink/18 bg-porcelain p-5 shadow-[0_28px_80px_rgb(20_33_28/0.12)] before:absolute before:inset-x-0 before:top-0 before:h-1 before:bg-[linear-gradient(90deg,#c65335,#d7a13a,#1e6f69)] sm:p-6 lg:sticky lg:top-24">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="editorial-label text-coral">Book this {offering.type}</p>
@@ -173,26 +180,28 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
         </div>
 
         <div aria-live="polite" className="border border-ink/14 bg-shell/70 p-4">
-          {availability.loading ? (
-            <p className="flex items-center gap-2 text-sm font-bold text-pine"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking live availability…</p>
-          ) : availability.result?.available && availability.result.pricing ? (
-            <div>
-              <p className="flex items-center gap-2 text-sm font-bold text-pine"><CalendarDays className="h-4 w-4" aria-hidden /> Available now</p>
-              <div className="mt-3 flex items-end justify-between gap-3">
-                <div className="text-sm text-ink/68">
-                  {offering.type === 'package'
-                    ? `${formatMoney(availability.result.pricing.unitAmountCents)} × ${availability.result.pricing.quantity} traveler${availability.result.pricing.quantity === 1 ? '' : 's'}`
-                    : `${formatMoney(availability.result.pricing.unitAmountCents)} × ${availability.result.pricing.quantity} night${availability.result.pricing.quantity === 1 ? '' : 's'}${availability.result.pricing.fixedFeeCents ? ` + ${formatMoney(availability.result.pricing.fixedFeeCents)} fee` : ''}`}
-                  {availability.result.remainingCapacity !== null && offering.type === 'package' ? <p className="mt-1">{availability.result.remainingCapacity} spots remaining</p> : null}
+          <div key={availabilityStateKey} className="availability-swap">
+            {availability.loading ? (
+              <p className="flex items-center gap-2 text-sm font-bold text-pine"><Loader2 className="h-4 w-4 animate-spin" aria-hidden /> Checking live availability…</p>
+            ) : availability.result?.available && availability.result.pricing ? (
+              <div>
+                <p className="flex items-center gap-2 text-sm font-bold text-pine"><CalendarDays className="h-4 w-4" aria-hidden /> Available now</p>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <div className="text-sm text-ink/68">
+                    {offering.type === 'package'
+                      ? `${formatMoney(availability.result.pricing.unitAmountCents)} × ${availability.result.pricing.quantity} traveler${availability.result.pricing.quantity === 1 ? '' : 's'}`
+                      : `${formatMoney(availability.result.pricing.unitAmountCents)} × ${availability.result.pricing.quantity} night${availability.result.pricing.quantity === 1 ? '' : 's'}${availability.result.pricing.fixedFeeCents ? ` + ${formatMoney(availability.result.pricing.fixedFeeCents)} fee` : ''}`}
+                    {availability.result.remainingCapacity !== null && offering.type === 'package' ? <p className="mt-1">{availability.result.remainingCapacity} spots remaining</p> : null}
+                  </div>
+                  <p className="font-display text-4xl leading-none tracking-[-0.035em] text-ink">{formatMoney(availability.result.pricing.totalCents)}</p>
                 </div>
-                <p className="font-display text-4xl leading-none tracking-[-0.035em] text-ink">{formatMoney(availability.result.pricing.totalCents)}</p>
               </div>
-            </div>
-          ) : availabilityMessage ? (
-            <p className="text-sm font-bold text-[#a63c26]">{availabilityMessage}</p>
-          ) : (
-            <p className="text-sm text-ink/65">Select dates and guests to check live availability.</p>
-          )}
+            ) : availabilityMessage ? (
+              <p className="text-sm font-bold text-[#a63c26]">{availabilityMessage}</p>
+            ) : (
+              <p className="text-sm text-ink/65">Select dates and guests to check live availability.</p>
+            )}
+          </div>
         </div>
 
         <div className="space-y-4 border-t border-ink/10 pt-5">
@@ -230,7 +239,7 @@ export function BookingPanel({ offering, policySummary }: { offering: PublicOffe
               )}
             />
             <div>
-              <Label htmlFor="policyAcknowledged" className="leading-5">I understand and accept the cancellation policy.</Label>
+              <Label htmlFor="policyAcknowledged" className="normal-case leading-5 tracking-normal">I understand and accept the cancellation policy.</Label>
               <p className="mt-1 text-sm leading-5 text-ink/68">{policySummary}</p>
               <ErrorMessage>{form.formState.errors.policyAcknowledged?.message}</ErrorMessage>
             </div>

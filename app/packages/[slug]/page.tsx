@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       description: offering.summary,
       url,
       type: 'website',
-      images: [{ url: offering.imageKeys[0] ?? '/media/brand/hero-home.png', width: 1200, height: 825, alt: offering.imageAlts[0] ?? offering.title }]
+      images: [{ url: offering.imageKeys[0] ?? '/media/brand/hero-home.jpg', width: 1400, height: 933, alt: offering.imageAlts[0] ?? offering.title }]
     }
   }
 }

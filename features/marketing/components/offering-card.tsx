@@ -1,15 +1,15 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowUpRight, MapPin } from 'lucide-react'
+import { ParallaxMedia } from '@/components/motion/parallax-media'
 import type { OfferingConfig } from '@/lib/shared/types/offerings'
 import { displayDateRange } from '@/lib/shared/utils/dates'
 import { formatMoney } from '@/lib/shared/utils/money'
 
-function priceLabel(offering: OfferingConfig) {
-  if (offering.type === 'rental') return `${formatMoney(offering.nightlyRateCents)} / night`
+function priceParts(offering: OfferingConfig) {
+  if (offering.type === 'rental') return { prefix: '', amount: formatMoney(offering.nightlyRateCents), suffix: '/ night' }
   const active = offering.departures.filter((departure) => departure.active)
   const lowest = Math.min(...active.map((departure) => departure.pricePerPersonCents))
-  return `from ${formatMoney(lowest)} / person`
+  return { prefix: 'from', amount: formatMoney(lowest), suffix: '/ person' }
 }
 
 function dateLabel(offering: OfferingConfig) {
@@ -22,31 +22,43 @@ export function OfferingCard({ offering, priority = false }: { offering: Offerin
   const href = offering.type === 'package' ? `/packages/${offering.slug}` : `/rentals/${offering.slug}`
   const image = offering.imageKeys[0] ?? ''
   const alt = offering.imageAlts[0] ?? offering.title
+  const price = priceParts(offering)
 
   return (
-    <Link href={href} className="group grid overflow-hidden border border-ink/15 bg-porcelain transition duration-300 hover:border-pine/45 hover:shadow-[0_28px_80px_rgb(20_33_28/0.13)] md:grid-cols-[0.9fr_1.1fr]">
-      <div className="media-texture relative min-h-64 overflow-hidden md:min-h-full">
-        <Image src={image} alt={alt} fill priority={priority} sizes="(min-width: 1024px) 38vw, 100vw" className="object-cover transition duration-700 group-hover:scale-[1.055]" />
-        <div className="absolute inset-0 bg-gradient-to-t from-ink/32 via-transparent to-transparent" aria-hidden />
-        <div className="absolute left-4 top-4 border border-porcelain/40 bg-pine/78 px-3 py-2 editorial-label text-porcelain backdrop-blur-sm">{offering.type === 'package' ? 'Guided package' : 'Private rental'}</div>
-      </div>
-      <div className="flex min-h-72 flex-col p-5 sm:p-7">
-        <div className="flex items-start justify-between gap-5">
-          <div>
-            <p className="flex items-center gap-1.5 text-[0.76rem] font-extrabold uppercase tracking-[0.16em] text-moss"><MapPin className="h-4 w-4" aria-hidden />{offering.destination}</p>
-            <h3 className="mt-3 font-display text-4xl leading-[0.92] tracking-[-0.04em] text-ink sm:text-5xl">{offering.title}</h3>
-          </div>
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center border border-ink/20 text-pine transition group-hover:border-coral group-hover:bg-coral group-hover:text-white" aria-hidden>
-            <ArrowUpRight className="h-5 w-5" />
+    <Link href={href} className="group relative block min-h-[31rem] overflow-hidden border border-ink/16 bg-pine text-shell shadow-[0_24px_70px_rgb(20_33_28/0.11)] transition duration-500 hover:border-coral/55 hover:shadow-[0_34px_100px_rgb(20_33_28/0.22)] lg:min-h-[36rem]">
+      <ParallaxMedia
+        src={image}
+        alt={alt}
+        priority={priority}
+        sizes="(min-width: 1024px) 46vw, 100vw"
+        strength={6}
+        className="absolute inset-0"
+        imageClassName="transition duration-700 group-hover:scale-[1.055]"
+        overlayClassName="bg-[linear-gradient(180deg,rgb(8_31_26/0.12)_0%,rgb(8_31_26/0.04)_34%,rgb(8_31_26/0.82)_78%,rgb(8_31_26/0.94)_100%)]"
+      />
+      <div className="relative z-10 flex min-h-[31rem] flex-col p-5 sm:p-7 lg:min-h-[36rem]">
+        <div className="flex items-start justify-between gap-4">
+          <p className="border border-porcelain/28 bg-pine/55 px-3 py-2 editorial-label text-porcelain backdrop-blur-md">{offering.type === 'package' ? 'Guided package' : 'Private rental'}</p>
+          <span className="flex h-12 w-12 shrink-0 items-center justify-center border border-porcelain/35 bg-pine/35 text-porcelain backdrop-blur-md transition duration-300 group-hover:border-coral group-hover:bg-coral group-hover:text-white" aria-hidden>
+            <ArrowUpRight className="h-5 w-5 transition-transform duration-300 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
           </span>
         </div>
-        <p className="mt-4 line-clamp-3 max-w-xl text-sm leading-7 text-ink/68">{offering.summary}</p>
-        <div className="mt-auto flex flex-wrap items-end justify-between gap-4 border-t border-ink/15 pt-5">
-          <div>
-            <p className="editorial-label text-moss">{offering.type === 'package' ? 'Departure' : 'Stay shape'}</p>
-            <p className="mt-2 text-sm font-extrabold text-pine">{dateLabel(offering)}</p>
+
+        <div className="mt-auto">
+          <p className="flex items-center gap-1.5 editorial-label text-sun"><MapPin className="h-4 w-4" aria-hidden />{offering.destination}</p>
+          <h3 className="mt-3 max-w-xl font-display text-5xl leading-[0.86] tracking-[-0.045em] text-porcelain sm:text-6xl">{offering.title}</h3>
+          <p className="mt-4 line-clamp-2 max-w-xl text-sm leading-7 text-shell/76 transition duration-500 group-hover:text-shell">{offering.summary}</p>
+          <div className="mt-6 flex flex-col items-start gap-4 border-t border-shell/24 pt-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="editorial-label text-shell/52">{offering.type === 'package' ? 'Departure' : 'Stay shape'}</p>
+              <p className="mt-2 text-sm font-extrabold text-porcelain">{dateLabel(offering)}</p>
+            </div>
+            <p className="font-display leading-none tracking-[-0.025em] text-sun">
+              {price.prefix ? <span className="mr-2 align-middle text-xl italic text-shell/62">{price.prefix}</span> : null}
+              <span className="text-4xl">{price.amount}</span>
+              <span className="ml-2 align-middle text-xl italic text-shell/62">{price.suffix}</span>
+            </p>
           </div>
-          <p className="font-display text-3xl leading-none tracking-[-0.035em] text-coral">{priceLabel(offering)}</p>
         </div>
       </div>
     </Link>

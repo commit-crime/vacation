@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { Compass, MessagesSquare, Wallet } from 'lucide-react'
+import { ParallaxMedia } from '@/components/motion/parallax-media'
 import { CustomTripForm } from '@/features/inquiry/components/custom-trip-form'
 import { MotionReveal } from '@/features/marketing/components/motion-reveal'
 
@@ -38,6 +39,10 @@ export default function CustomTripPage() {
                 </div>
               </div>
             ))}
+          </div>
+          <div className="mt-9 grid grid-cols-2 gap-4">
+            <ParallaxMedia src="/media/rentals/beach-house-hero.jpg" alt="A bright group-friendly beach house with a pool" sizes="(min-width: 1024px) 20vw, 45vw" strength={7} className="aspect-[4/3] border border-ink/14" overlayClassName="bg-gradient-to-t from-ink/20 to-transparent" />
+            <ParallaxMedia src="/media/rentals/alpine-loft-hero.jpg" alt="A glowing alpine cabin beside snowy trees" sizes="(min-width: 1024px) 20vw, 45vw" strength={9} className="aspect-[4/3] translate-y-5 border border-ink/14" overlayClassName="bg-gradient-to-t from-ink/20 to-transparent" />
           </div>
         </MotionReveal>
         <MotionReveal delay={0.1} className="lg:pt-8">

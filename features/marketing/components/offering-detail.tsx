@@ -1,6 +1,6 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { ArrowLeft, BadgeCheck, CalendarDays, MapPin, ShieldCheck, Users } from 'lucide-react'
+import { ParallaxMedia } from '@/components/motion/parallax-media'
 import { BookingPanel } from '@/features/booking/components/booking-panel'
 import { getAppUrl } from '@/lib/server/config/site'
 import { MotionReveal } from '@/features/marketing/components/motion-reveal'
@@ -84,9 +84,7 @@ export function OfferingDetail({ offering, policySummary }: { offering: Offering
                 <p className="max-w-xl text-lg leading-8 text-ink/70 lg:justify-self-end">{offering.summary}</p>
               </div>
               <div className="image-mat mt-8">
-                <div className="media-texture relative aspect-[16/10] overflow-hidden rounded-sm">
-                  <Image src={offering.imageKeys[0] ?? ''} alt={offering.imageAlts[0] ?? offering.title} fill priority sizes="(min-width: 1280px) 62vw, 100vw" className="image-fill object-cover" />
-                </div>
+                <ParallaxMedia src={offering.imageKeys[0] ?? ''} alt={offering.imageAlts[0] ?? offering.title} priority sizes="(min-width: 1280px) 62vw, 100vw" strength={6} className="aspect-[16/10] rounded-sm" overlayClassName="bg-gradient-to-t from-ink/22 via-transparent to-transparent" />
               </div>
             </MotionReveal>
 
@@ -165,9 +163,7 @@ export function OfferingDetail({ offering, policySummary }: { offering: Offering
             </section>
 
             <div className="image-mat mt-12">
-              <div className="media-texture relative aspect-[16/8] overflow-hidden rounded-sm">
-                <Image src={secondImage ?? ''} alt={secondAlt} fill sizes="(min-width: 1280px) 62vw, 100vw" className="image-fill object-cover" />
-              </div>
+              <ParallaxMedia src={secondImage ?? ''} alt={secondAlt} sizes="(min-width: 1280px) 62vw, 100vw" strength={7} className="aspect-[16/8] rounded-sm" overlayClassName="bg-gradient-to-t from-ink/18 via-transparent to-transparent" />
             </div>
           </div>
           <BookingPanel offering={offering} policySummary={policySummary} />
