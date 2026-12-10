@@ -1,0 +1,40 @@
+import type { Metadata } from 'next'
+import { Fraunces, Inter } from 'next/font/google'
+import type { ReactNode } from 'react'
+import { SiteFooter } from '@/components/layout/site-footer'
+import { SiteHeader } from '@/components/layout/site-header'
+import { getAppUrl, siteConfig } from '@/lib/server/config/site'
+import '@/styles/globals.css'
+
+const displayFont = Fraunces({ subsets: ['latin'], variable: '--font-serif-display', display: 'swap' })
+const bodyFont = Inter({ subsets: ['latin'], variable: '--font-sans-body', display: 'swap' })
+
+export const metadata: Metadata = {
+  metadataBase: new URL(getAppUrl()),
+  title: {
+    default: `${siteConfig.name} | Student travel packages and rentals`,
+    template: `%s | ${siteConfig.name}`
+  },
+  description: siteConfig.description,
+  openGraph: {
+    siteName: siteConfig.name,
+    type: 'website',
+    images: [{ url: '/media/brand/hero-home.png', width: 1200, height: 825, alt: 'Golden hour travel landscape' }]
+  },
+  alternates: { canonical: '/' }
+}
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en" className={`${displayFont.variable} ${bodyFont.variable}`}>
+      <body>
+        <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-coral focus:px-4 focus:py-2 focus:font-bold focus:text-white">
+          Skip to content
+        </a>
+        <SiteHeader />
+        {children}
+        <SiteFooter />
+      </body>
+    </html>
+  )
+}
