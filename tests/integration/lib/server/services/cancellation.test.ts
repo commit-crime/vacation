@@ -1,149 +1,151 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanIntegrationDatabase, integrationTestsEnabled, reservationInsertFixture, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
-
-const stripeMocks = vi.hoisted(() => ({
-  createRefund: vi.fn()
-}))
-
-const emailMocks = vi.hoisted(() => ({
-  sendBookingConfirmationEmails: vi.fn(),
-  sendCancellationEmails: vi.fn(),
-  sendRefundFailureAlert: vi.fn(),
-  sendPaymentExceptionAlert: vi.fn(),
-  sendStaffAlert: vi.fn(),
-  sendInquiryEmail: vi.fn()
-}))
-
-vi.mock('@/lib/server/services/stripe', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/server/services/stripe')>()
-  return { ...actual, createRefund: stripeMocks.createRefund }
-})
-
-vi.mock('@/lib/server/services/email', () => emailMocks)
+import { cleanIntegrationDatabase, integrationTestsEnabled, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
 
 let db: IntegrationDb
 
-describe.skipIf(!integrationTestsEnabled)('cancellation integration', () => {
+describe.skipIf(!integrationTestsEnabled)('customer authentication and order visibility integration', () => {
   beforeAll(async () => {
     db = await setupIntegrationDatabase()
   })
 
   beforeEach(async () => {
     await cleanIntegrationDatabase(db)
-    vi.clearAllMocks()
-    process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64')
+    vi.unstubAllEnvs()
   })
 
-  async function insertConfirmedPackage(options: { nonRefundable?: boolean } = {}) {
-    const { packageOfferings } = await import('@/lib/server/config/offerings')
-    const offering = options.nonRefundable
-      ? packageOfferings().find((candidate) => candidate.cancellationPolicy.mode === 'non_refundable')
-      : packageOfferings()[0]
-    const departure = offering?.departures[0]
-    if (!offering || !departure) throw new Error('Missing package fixture')
-    const { generateCancellationToken, hashCancellationToken, encryptCancellationToken } = await import('@/lib/server/services/tokens')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const rawToken = generateCancellationToken()
-    const rows = await db
-      .insert(reservations)
-      .values({
-        ...reservationInsertFixture({
-          offeringId: offering.id,
-          offeringTitle: offering.title,
-          offeringType: 'package',
-          departureId: departure.id,
-          startDate: departure.startDate,
-          endDate: departure.endDate,
-          guestCount: 2,
-          amountTotalCents: departure.pricePerPersonCents * 2,
-          timezone: offering.timezone,
-          stripePaymentIntentId: `pi_${crypto.randomUUID()}`,
-          cancellationTokenHash: hashCancellationToken(rawToken),
-          cancellationTokenCiphertext: encryptCancellationToken(rawToken),
-          cancellationPolicySnapshot: offering.cancellationPolicy
-        }),
-        confirmedAt: new Date()
-      })
-      .returning()
-    const reservation = rows[0]
-    if (!reservation) throw new Error('Expected confirmed reservation fixture')
-    return { reservation, rawToken, offering, departure }
+  const password = 'CorrectHorse123'
+
+  async function createUser(email = `customer-${crypto.randomUUID()}@example.com`) {
+    const { createUserAccount } = await import('@/lib/server/services/auth')
+    const user = await createUserAccount({ name: 'Integration Customer', email, password })
+    if (!user) throw new Error('User fixture was not created')
+    return user
   }
 
-  it('cancels a refundable booking exactly once and creates one Stripe refund', async () => {
-    const { confirmCancellation } = await import('@/lib/server/services/cancellation')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { eq } = await import('drizzle-orm')
-    const { reservation, rawToken } = await insertConfirmedPackage()
-    stripeMocks.createRefund.mockResolvedValue({ id: 're_cancel_success', status: 'succeeded', amount: reservation.amountTotalCents })
+  it('creates accounts with hashed passwords, authenticates correct credentials, and rejects wrong credentials', async () => {
+    const { authenticateUser } = await import('@/lib/server/services/auth')
+    const email = 'customer@example.com'
+    const user = await createUser(email)
 
-    const result = await confirmCancellation({ reservationId: reservation.id, token: rawToken })
-    expect(result.status).toBe('cancelled_refunded')
-    expect(result.outcome.refundCents).toBe(reservation.amountTotalCents)
-    expect(stripeMocks.createRefund).toHaveBeenCalledTimes(1)
-    expect(emailMocks.sendCancellationEmails).toHaveBeenCalledTimes(1)
-
-    const duplicate = await confirmCancellation({ reservationId: reservation.id, token: rawToken })
-    expect(duplicate.alreadyCancelled).toBe(true)
-    expect(stripeMocks.createRefund).toHaveBeenCalledTimes(1)
-
-    const rows = await db.select().from(reservations).where(eq(reservations.id, reservation.id)).limit(1)
-    expect(rows[0]?.status).toBe('cancelled_refunded')
-    expect(rows[0]?.amountRefundedCents).toBe(reservation.amountTotalCents)
+    expect(user.passwordHash).not.toBe(password)
+    expect(user.passwordHash.startsWith('scrypt:v1:')).toBe(true)
+    expect((await authenticateUser({ email, password }))?.id).toBe(user.id)
+    expect(await authenticateUser({ email, password: 'WrongPassword123' })).toBeNull()
+    expect(await authenticateUser({ email: 'missing@example.com', password })).toBeNull()
   })
 
-  it('transitions refund creation failure to the explicit failure state and alerts staff', async () => {
-    const { confirmCancellation } = await import('@/lib/server/services/cancellation')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { eq } = await import('drizzle-orm')
-    const { reservation, rawToken } = await insertConfirmedPackage()
-    stripeMocks.createRefund.mockRejectedValue(new Error('stripe unavailable'))
+  it('does not duplicate account emails and initially creates configured admins as unverified customers', async () => {
+    vi.stubEnv('ADMIN_EMAILS', 'owner@example.com')
+    const { createUserAccount } = await import('@/lib/server/services/auth')
+    const admin = await createUserAccount({ name: 'Store Owner', email: 'OWNER@example.com', password })
+    const duplicate = await createUserAccount({ name: 'Duplicate', email: 'owner@example.com', password })
 
-    const result = await confirmCancellation({ reservationId: reservation.id, token: rawToken })
-    expect(result.status).toBe('cancelled_refund_failed')
-    expect(emailMocks.sendRefundFailureAlert).toHaveBeenCalledTimes(1)
-    const rows = await db.select().from(reservations).where(eq(reservations.id, reservation.id)).limit(1)
-    expect(rows[0]?.status).toBe('cancelled_refund_failed')
+    expect(admin?.role).toBe('customer')
+    expect(admin?.email).toBe('owner@example.com')
+    expect(duplicate).toBeNull()
+
+    const raced = await Promise.all([
+      createUserAccount({ name: 'Race One', email: 'race@example.com', password }),
+      createUserAccount({ name: 'Race Two', email: 'race@example.com', password })
+    ])
+    expect(raced.filter(Boolean)).toHaveLength(1)
+
+    const customer = await createUser('regular@example.com')
+    expect(customer.role).toBe('customer')
   })
 
-  it('cancels a non-refundable booking without creating a refund', async () => {
-    const { confirmCancellation } = await import('@/lib/server/services/cancellation')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { eq } = await import('drizzle-orm')
-    const { reservation, rawToken } = await insertConfirmedPackage({ nonRefundable: true })
+  it('grants admin access only after verification and uses ADMIN_EMAILS as the ongoing boundary', async () => {
+    vi.stubEnv('ADMIN_EMAILS', 'owner@example.com')
+    const { authenticateUser, consumeEmailVerificationToken, createAuthSession, createEmailVerificationToken, getUserForSessionToken, safeUser } = await import('@/lib/server/services/auth')
+    const user = await createUser('owner@example.com')
+    expect(safeUser(user).role).toBe('customer')
 
-    const result = await confirmCancellation({ reservationId: reservation.id, token: rawToken })
-    expect(result.status).toBe('cancelled_no_refund')
-    expect(stripeMocks.createRefund).not.toHaveBeenCalled()
-    const rows = await db.select().from(reservations).where(eq(reservations.id, reservation.id)).limit(1)
-    expect(rows[0]?.status).toBe('cancelled_no_refund')
+    const verificationToken = await createEmailVerificationToken(user.id)
+    const verifiedUser = await consumeEmailVerificationToken(verificationToken)
+    if (!verifiedUser) throw new Error('Verification fixture failed')
+    expect(verifiedUser.role).toBe('admin')
+    expect(safeUser(verifiedUser).role).toBe('admin')
+    const session = await createAuthSession(verifiedUser.id)
+
+    vi.stubEnv('ADMIN_EMAILS', '')
+    const sessionUser = await getUserForSessionToken(session.token)
+    if (!sessionUser) throw new Error('Session fixture failed')
+    expect(safeUser(sessionUser).role).toBe('customer')
+    expect((await authenticateUser({ email: 'owner@example.com', password }))?.role).toBe('customer')
   })
 
-  it('treats cancellation after the cutoff as non-refundable and releases package inventory', async () => {
-    const { confirmCancellation } = await import('@/lib/server/services/cancellation')
-    const { evaluateAvailability } = await import('@/lib/server/services/availability')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { eq } = await import('drizzle-orm')
-    const { reservation, rawToken, offering, departure } = await insertConfirmedPackage()
-    const soon = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    const later = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
-    await db.update(reservations).set({ startDate: soon, endDate: later, guestCount: departure.capacity }).where(eq(reservations.id, reservation.id))
+  it('creates opaque database sessions and invalidates them on logout', async () => {
+    const { createAuthSession, deleteAuthSession, getUserForSessionToken } = await import('@/lib/server/services/auth')
+    const { authSessions } = await import('@/lib/server/db/schema')
+    const user = await createUser()
 
-    const before = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
-    expect(before.available).toBe(false)
-    const result = await confirmCancellation({ reservationId: reservation.id, token: rawToken })
-    expect(result.status).toBe('cancelled_no_refund')
-    expect(stripeMocks.createRefund).not.toHaveBeenCalled()
-    const after = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
-    expect(after.available).toBe(true)
-    expect(after.remainingCapacity).toBe(departure.capacity)
+    const session = await createAuthSession(user.id)
+    expect(session.token.length).toBeGreaterThan(30)
+    const rows = await db.select().from(authSessions)
+    expect(rows[0]?.tokenHash).not.toBe(session.token)
+    expect((await getUserForSessionToken(session.token))?.id).toBe(user.id)
+
+    await deleteAuthSession(session.token)
+    expect(await getUserForSessionToken(session.token)).toBeNull()
   })
 
-  it('rejects tampered cancellation tokens generically', async () => {
-    const { confirmCancellation } = await import('@/lib/server/services/cancellation')
-    const { reservation } = await insertConfirmedPackage()
-    await expect(confirmCancellation({ reservationId: reservation.id, token: `${crypto.randomUUID()}${crypto.randomUUID()}` })).rejects.toMatchObject({
-      code: 'invalid_cancellation_link'
-    })
+  it('consumes email verification tokens only once and does not store them in plaintext', async () => {
+    const { consumeEmailVerificationToken, createEmailVerificationToken } = await import('@/lib/server/services/auth')
+    const { emailVerificationTokens } = await import('@/lib/server/db/schema')
+    const user = await createUser()
+
+    const token = await createEmailVerificationToken(user.id)
+    const tokenRows = await db.select().from(emailVerificationTokens)
+    expect(tokenRows[0]?.tokenHash).not.toBe(token)
+
+    const verified = await consumeEmailVerificationToken(token)
+    expect(verified?.id).toBe(user.id)
+    expect(verified?.emailVerifiedAt).not.toBeNull()
+    expect(await consumeEmailVerificationToken(token)).toBeNull()
+
+    const concurrentToken = await createEmailVerificationToken(user.id)
+    const concurrentResults = await Promise.all([
+      consumeEmailVerificationToken(concurrentToken),
+      consumeEmailVerificationToken(concurrentToken)
+    ])
+    expect(concurrentResults.filter(Boolean)).toHaveLength(1)
+  })
+
+  it('shows email-matched guest orders only after the account email is verified', async () => {
+    const { consumeEmailVerificationToken, createEmailVerificationToken, safeUser } = await import('@/lib/server/services/auth')
+    const { listOrdersForUser } = await import('@/lib/server/services/orders')
+    const { orders } = await import('@/lib/server/db/schema')
+    const user = await createUser('visible@example.com')
+
+    async function insertOrder(input: { userId?: string | null; email: string; orderNumber: string }) {
+      const rows = await db.insert(orders).values({
+        orderNumber: input.orderNumber,
+        userId: input.userId ?? null,
+        customerName: 'Integration Customer',
+        customerEmail: input.email,
+        paymentStatus: 'paid',
+        fulfillmentStatus: 'unfulfilled',
+        subtotalCents: 2500,
+        shippingCents: 0,
+        totalCents: 2500,
+        checkoutPayloadHash: `hash-${input.orderNumber}`,
+        idempotencyKey: crypto.randomUUID()
+      }).returning()
+      return rows[0]
+    }
+
+    await insertOrder({ userId: user.id, email: 'visible@example.com', orderNumber: 'GH-TEST-ACCOUNT' })
+    await insertOrder({ userId: null, email: 'visible@example.com', orderNumber: 'GH-TEST-GUEST' })
+    await insertOrder({ userId: null, email: 'other@example.com', orderNumber: 'GH-TEST-OTHER' })
+
+    const unverifiedOrders = await listOrdersForUser(safeUser(user))
+    expect(unverifiedOrders.map((order) => order.orderNumber)).toEqual(['GH-TEST-ACCOUNT'])
+
+    const token = await createEmailVerificationToken(user.id)
+    const verifiedUser = await consumeEmailVerificationToken(token)
+    if (!verifiedUser) throw new Error('Verification fixture failed')
+    const verifiedOrders = await listOrdersForUser(safeUser(verifiedUser))
+    expect(verifiedOrders.map((order) => order.orderNumber).sort()).toEqual(['GH-TEST-ACCOUNT', 'GH-TEST-GUEST'])
+    expect(verifiedOrders.map((order) => order.orderNumber)).not.toContain('GH-TEST-OTHER')
   })
 })

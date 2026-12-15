@@ -3,7 +3,8 @@ import { sql } from 'drizzle-orm'
 import { getDb } from '@/lib/server/db/client'
 import { auditEvents } from '@/lib/server/db/schema'
 import { recordAuditEvent } from '@/lib/server/services/audit'
-import { processStripeEvent } from '@/lib/server/services/stripe-webhook'
+import { readBoundedRequestText, ServiceError } from '@/lib/server/services/http'
+import { processStoreStripeEvent } from '@/lib/server/services/store-stripe-webhook'
 import { getStripe } from '@/lib/server/services/stripe'
 
 export const runtime = 'nodejs'
@@ -19,7 +20,13 @@ export async function POST(request: Request) {
   const signature = request.headers.get('stripe-signature')
   if (!signature) return NextResponse.json({ error: 'Missing Stripe signature.' }, { status: 400 })
 
-  const payload = await request.text()
+  let payload
+  try {
+    payload = await readBoundedRequestText(request, 1024 * 1024)
+  } catch (error) {
+    if (error instanceof ServiceError) return NextResponse.json({ error: error.message }, { status: error.status })
+    throw error
+  }
   let event
   try {
     event = getStripe().webhooks.constructEvent(payload, signature, webhookSecret)
@@ -29,7 +36,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await processStripeEvent(event)
+    const result = await processStoreStripeEvent(event)
     return NextResponse.json({ received: true, duplicate: result.duplicate })
   } catch (error) {
     const errorType = error instanceof Error ? error.name : 'unknown'

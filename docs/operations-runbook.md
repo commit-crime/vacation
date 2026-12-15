@@ -1,114 +1,204 @@
 # Operations runbook
 
-## 1. Deploying content or configuration changes
+## 1. Managing the catalog
 
-1. Edit `lib/server/config/offerings.ts` for packages, rentals, dates, capacity, pricing, blackout ranges, cancellation policy, and media references.
-2. Edit `lib/server/config/site.ts` for support contact details, brand name, testimonials, and general site content.
-3. Replace files under `public/media/` with optimized owner-supplied assets while keeping configured `imageKeys` valid.
-4. Run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`.
-5. Deploy through the normal Vercel/Git deployment flow. Invalid offering configuration intentionally fails the build.
+1. Sign up or log in using an email listed in `ADMIN_EMAILS`.
+2. Complete email verification. Unverified accounts never receive admin access, even when their address is configured.
+3. Open `/admin`.
+3. Use **Products** to create or edit catalog entries.
+4. Required product data includes slug, copy, category, image, alt text, price, inventory, active flag, and featured flag.
+5. Set `active` off to hide a product from the storefront. There is intentionally no delete control in the MVP; order history and product references must remain coherent.
+6. Use local product media under `/media/products/...` or HTTPS image URLs. Verify imagery and alt text before activating a product.
+7. Inventory changes affect future checkout attempts immediately. Existing paid orders are never rewritten.
 
-## 2. Viewing payments and refunds in Stripe
+## 2. Managing orders
 
-Use the Stripe Dashboard Payments view. Checkout metadata includes:
+Open `/admin/orders` and select an order. Staff can inspect:
 
-- `reservationId`
-- `offeringId`
-- `offeringTitle`
-- `offeringType`
-- `departureId` when applicable
-- `startDate` and `endDate`
-- `guestCount`
+- customer name/email/phone
+- items and purchase-time price snapshots
+- subtotal, shipping, total, refunded amount where applicable
+- shipping address collected by Stripe
+- payment state and paid timestamp
+- fulfillment state
 
-Search or filter by `reservationId` when investigating a booking. Do not issue partial refunds casually: partial manual refunds do not automatically cancel a booking and trigger staff review semantics. Full manual refunds can reconcile the reservation to `cancelled_refunded` through `charge.refunded`.
+Only `paid` orders can be marked fulfilled. Fulfillment can be reverted to unfulfilled if staff make a mistake. Payment state is not manually editable because Stripe/webhook reconciliation is authoritative.
 
-## 3. Staff notifications
+## 3. Handling payment review orders
 
-Staff recipients come from the comma-separated `STAFF_NOTIFICATION_EMAILS` environment variable. Staff emails are sent for:
+`payment_review` means money or inventory facts did not reconcile safely. Treat these orders as urgent.
 
-- confirmed bookings
-- cancellations/refund outcomes
-- refund failures
-- payment/fulfillment exceptions
-- custom-trip inquiries
-- critical customer confirmation email failures
+Common causes:
 
-If recipients change, update the environment variable in every required environment and redeploy or trigger a new deployment as required by the hosting platform.
+1. Stripe amount/currency differed from the authoritative order total.
+2. Payment completed after the checkout inventory allocation had already been released.
 
-## 4. Refund failure alert procedure
+Procedure:
 
-When a refund failure alert arrives:
+1. Open the order in `/admin/orders`.
+2. Inspect `audit_events` for the order ID and review event metadata.
+3. Locate the Stripe Checkout Session/payment intent using the stored Stripe identifiers.
+4. Confirm whether money was captured and whether inventory is actually available.
+5. Either arrange fulfillment manually after confirming inventory or refund in Stripe and contact the customer.
+6. Do not mark the order fulfilled until the payment and inventory facts are resolved.
 
-1. Open Stripe and locate the reservation using `reservationId` in payment metadata.
-2. Inspect the payment intent, charge, refund failure reason, and customer details.
-3. Retry the refund manually in Stripe or contact the customer if additional action is needed.
-4. If a full manual refund succeeds, `charge.refunded` should reconcile the reservation to `cancelled_refunded`.
-5. Record any customer promise or exception outside the automated MVP policy in the business's normal support channel.
+## 4. Refunds
 
-## 5. Payment/fulfillment exception procedure
+Refunds are initiated in the Stripe Dashboard in this MVP; there is no admin refund button.
 
-A payment/fulfillment exception means Stripe payment succeeded but the booking could not safely be confirmed, usually because inventory changed or an amount mismatch was detected.
+1. Locate the payment using the order’s Stripe payment intent/charge ID or checkout metadata.
+2. Issue the appropriate refund in Stripe.
+3. Stripe refund webhooks update `amount_refunded_cents`.
+4. When successful refunds equal or exceed the order total, payment state becomes `refunded`.
+5. Failed or canceled refund events trigger staff alert email.
 
-1. Treat the alert as urgent.
-2. Check whether the automated full refund was initiated.
-3. If refund initiation failed, refund manually in Stripe immediately.
-4. Contact the customer with a clear explanation and alternatives.
-5. Inspect `audit_events` for the reservation ID and deployment logs for the Stripe event/session IDs.
+Partial refunds do not automatically change fulfillment state. Staff must decide the appropriate operational outcome.
 
-## 6. Rotating keys and secrets
+## 5. Customer account support
 
-Rotate secrets in the hosting provider's environment settings:
+Common support questions:
 
-- `STRIPE_SECRET_KEY`
-- `STRIPE_WEBHOOK_SECRET`
-- `RESEND_API_KEY`
-- `CRON_SECRET`
-- `TURNSTILE_SECRET_KEY`
-- `DATABASE_URL` credentials
+- **Customer cannot see a guest order:** confirm they are logging in with the exact purchase email and that the email is verified. Unverified accounts intentionally cannot see email-matched guest orders.
+- **Customer did not receive verification email:** ask them to use **Resend verification email** on `/account`; check Resend logs and spam.
+- **Verification link expired:** resend a verification email. Tokens expire after 24 hours and older tokens are superseded.
+- **Customer forgot password:** this MVP has no password-reset flow. Any manual reset requires a deliberate operational migration/support procedure before production use.
 
-`TOKEN_ENCRYPTION_KEY` requires special care. Existing `cancellation_token_ciphertext` values cannot be decrypted after the old key is discarded. Before rotating it, either:
+Never share another customer’s order details, order IDs, or verification links in support responses.
 
-1. keep the old key available until all active reservations are complete/cancelled, or
-2. implement a migration that decrypts with the old key and re-encrypts with the new key.
+## 6. Staff and admin email configuration
 
-Never store raw cancellation tokens in migration scripts, logs, or audit events.
+- `ADMIN_EMAILS` plus completed email verification controls effective application admin access. Remove an email here to revoke admin authorization, including for existing sessions.
+- `STAFF_NOTIFICATION_EMAILS` controls operational email recipients. These recipients do not automatically receive admin access.
+- After changing either variable, redeploy/restart the application so all server instances use the new environment.
 
-## 7. Expired-hold cleanup
+## 7. Webhook verification and troubleshooting
 
-The scheduler invokes `/api/jobs/expire-holds` every ten minutes. To run it manually:
+Confirm in Stripe that the endpoint is exactly:
+
+```text
+$APP_URL/api/stripe/webhook
+```
+
+Required events:
+
+- `checkout.session.completed`
+- `checkout.session.expired`
+- `checkout.session.async_payment_succeeded`
+- `checkout.session.async_payment_failed`
+- `refund.created`
+- `refund.updated`
+- `refund.failed`
+- `charge.refund.updated`
+- `charge.refunded`
+
+If orders remain `pending_payment` after successful payment:
+
+1. Check Stripe webhook delivery status and response codes.
+2. Confirm the webhook signing secret matches the environment.
+3. Inspect deployment logs for `stripe_webhook_processing_failed`.
+4. Inspect `audit_events` and `processed_stripe_events` for the event/order.
+5. Resend the Stripe event after correcting configuration. Duplicate protection prevents repeated business side effects.
+
+Invalid signatures must remain rejected; never disable signature verification.
+
+## 8. Scheduled cleanup
+
+The scheduler invokes `/api/jobs/expire-holds` every ten minutes. Despite the path name, it now performs store cleanup.
+
+To run manually:
 
 ```sh
 curl -X POST "$APP_URL/api/jobs/expire-holds" \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
-Expected JSON includes `expiredCount`, `deletedRateLimitWindowCount`, and `inspectedAt`. The endpoint is idempotent. If it fails, inspect deployment logs; availability remains correct in the meantime because expired holds are ignored dynamically.
+Expected JSON includes counts for:
 
-## 8. Database migrations
+- scanned/expired checkout orders
+- scanned/attempted order-confirmation retries
+- deleted expired rate-limit windows
+- deleted expired sessions
+- deleted expired verification tokens
 
-- Generate schema changes with `npm run db:generate` after editing `lib/server/db/schema.ts`.
-- Review generated SQL before committing.
-- Apply migrations with `npm run db:migrate` using the target environment's `DATABASE_URL`.
-- Do not run destructive migrations automatically. Review backups and maintenance windows for production.
+The operation is idempotent. If it fails temporarily, Stripe expiry webhooks may still release inventory; conversely the job provides backup when webhook delivery is delayed.
 
-## 9. Webhook verification before launch
+## 9. Email troubleshooting
 
-In Stripe test mode and again in production mode:
+Order confirmation uses separate customer/staff claim timestamps to avoid duplicate sends while retaining retry ability.
 
-1. Confirm the webhook endpoint is exactly `$APP_URL/api/stripe/webhook`.
-2. Confirm required events are enabled.
-3. Test a successful card payment.
-4. Test abandoned/expired checkout.
-5. Resend a duplicate event and verify no duplicate email/confirmation side effects.
-6. Test cancellation/refund behavior.
-7. Test an invalid signature and confirm it is rejected.
+If email fails:
 
-## 10. Launch checklist
+1. Check Resend delivery logs.
+2. Confirm `EMAIL_FROM` is a verified sender.
+3. Confirm `RESEND_API_KEY` is present in production.
+4. Inspect `audit_events` for `email_delivery_failed` rows.
+5. Check staff alert email for customer confirmation failures.
 
-- Replace placeholder copy, testimonials, artwork, legal text, and support contact details with owner-approved content.
-- Set production `APP_URL`, database, Stripe live keys, webhook secret, Resend verified sender, staff recipients, Turnstile keys, encryption key, and cron secret.
-- Verify no secret uses the `NEXT_PUBLIC_` prefix except `NEXT_PUBLIC_TURNSTILE_SITE_KEY`.
-- Run one package and one rental end-to-end in Stripe test mode.
-- Confirm exactly one customer confirmation and one staff notification per payment.
-- Confirm cancellation-link behavior and refund reconciliation.
-- Confirm production cron execution in deployment logs.
+Missing Resend configuration is fatal in production but simulated in development.
+
+## 10. Database migrations
+
+- Edit `lib/server/db/schema.ts`.
+- Generate SQL with `bun run db:generate`.
+- Review generated migration files carefully.
+- Apply with `bun run db:migrate` using the target environment’s `DATABASE_URL`.
+- Do not regenerate or rewrite already-applied production migrations casually.
+- Back up production data before destructive or large migrations.
+
+The initial ecommerce migration seeds starter products. Those rows are ordinary mutable catalog data after migration; edit or deactivate them in admin rather than modifying applied migration history.
+
+## 11. Secret rotation
+
+Rotate in the hosting provider:
+
+- `STRIPE_SECRET_KEY`
+- `STRIPE_WEBHOOK_SECRET`
+- `RESEND_API_KEY`
+- `DATABASE_URL` credentials
+- `CRON_SECRET`
+
+`TOKEN_ENCRYPTION_KEY` belongs to the retired travel booking implementation and is not required by active store flows. If historical reservation artifacts ever need migration or extraction, handle old-key retention through a separate deliberate plan.
+
+## 12. Verification before launch
+
+Run:
+
+```sh
+bun run lint
+bun run typecheck
+bun run test
+bun run build
+```
+
+Then verify in a staging/test environment:
+
+1. Signup/login/logout.
+2. Email verification and resend.
+3. Guest checkout with Stripe test card.
+4. Signed-in checkout.
+5. Expired/abandoned checkout inventory release.
+6. Duplicate webhook delivery.
+7. Inventory exhaustion/concurrent purchase behavior where practical.
+8. Guest order visibility before/after verification.
+9. Cross-customer order access denial.
+10. Admin product creation/editing.
+11. Fulfillment transitions for paid and unpaid orders.
+12. Refund reconciliation from Stripe test refunds.
+13. Scheduled cleanup authentication and counts.
+
+## 13. Production launch checklist
+
+- Set canonical HTTPS `APP_URL`.
+- Configure production database and run migrations.
+- Configure live Stripe key and production webhook secret.
+- Enable the exact required webhook events.
+- Configure verified Resend sender and production staff recipients.
+- Configure authoritative `ADMIN_EMAILS`.
+- Configure desired `SHIPPING_FLAT_RATE_CENTS`.
+- On non-Vercel infrastructure, configure proxy client-IP headers deliberately before setting `TRUST_PROXY_HEADERS=true`; leaving it false buckets direct-deployment traffic as `unknown` rather than trusting forgeable headers.
+- Replace starter catalog copy/artwork with owner-approved products or deactivate starter items.
+- Confirm owner-approved brand, support email, phone, and customer-facing policy copy in `lib/server/config/site.ts` and the FAQ.
+- Confirm no secrets use `NEXT_PUBLIC_`.
+- Run one successful Stripe test/staging checkout end-to-end before switching to live mode.
+- Confirm exactly one customer confirmation and one staff notification for a paid order.
+- Confirm cron execution in deployment logs.

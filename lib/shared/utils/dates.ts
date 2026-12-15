@@ -17,3 +17,13 @@ export function displayDate(value: string) {
 export function displayDateRange(startDate: string, endDate: string) {
   return `${displayDate(startDate)} – ${displayDate(endDate)}`
 }
+
+export function displayDateTime(isoValue: string) {
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit'
+  }).format(new Date(isoValue))
+}

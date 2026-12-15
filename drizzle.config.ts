@@ -6,7 +6,7 @@ export default defineConfig({
   schema: './lib/server/db/schema.ts',
   out: './lib/server/db/migrations',
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/vacation'
+    url: process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/golden_hour_store'
   },
   strict: true,
   verbose: true

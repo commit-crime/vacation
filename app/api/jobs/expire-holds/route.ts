@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { expireDueHolds } from '@/lib/server/services/expire-holds'
+import { expireDueStoreCheckouts } from '@/lib/server/services/expire-store-checkouts'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -18,7 +18,7 @@ async function runAuthenticatedCleanup(request: Request) {
   if (!bearerMatches(request.headers.get('authorization'), secret)) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 })
   }
-  const result = await expireDueHolds()
+  const result = await expireDueStoreCheckouts()
   return NextResponse.json(result)
 }
 

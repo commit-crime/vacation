@@ -13,21 +13,21 @@ const bodyFont = Archivo({ subsets: ['latin'], variable: '--font-sans-body', dis
 export const metadata: Metadata = {
   metadataBase: new URL(getAppUrl()),
   title: {
-    default: `${siteConfig.name} | Student travel packages and rentals`,
+    default: `${siteConfig.name} | Useful goods and secure online checkout`,
     template: `%s | ${siteConfig.name}`
   },
   description: siteConfig.description,
   openGraph: {
     siteName: siteConfig.name,
     type: 'website',
-    images: [{ url: '/media/brand/hero-home.jpg', width: 1400, height: 933, alt: 'Golden sunlight over a quiet turquoise beach' }]
+    images: [{ url: '/media/products/weekender-bag.svg', width: 1200, height: 900, alt: 'A warm editorial arrangement of everyday goods' }]
   },
   alternates: { canonical: '/' }
 }
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={`${displayFont.variable} ${bodyFont.variable}`}>
+    <html lang="en" data-scroll-behavior="smooth" className={`${displayFont.variable} ${bodyFont.variable}`}>
       <body>
         <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-full focus:bg-coral focus:px-4 focus:py-2 focus:font-bold focus:text-white">
           Skip to content

@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Enamel camp mug">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbf6eb"/>
+      <stop offset="0.55" stop-color="#eadfc9"/>
+      <stop offset="1" stop-color="#d8c9ad"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="28%" r="70%">
+      <stop offset="0" stop-color="#fffdf7" stop-opacity=".9"/>
+      <stop offset=".58" stop-color="#cf5637" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#4b2d22" stop-opacity=".05"/>
+    </radialGradient>
+    <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .08 0"/>
+    </filter>
+    
+    <linearGradient id="enamel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff7e8"/><stop offset=".45" stop-color="#ead6b7"/><stop offset="1" stop-color="#bfa27d"/></linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d95f3e"/><stop offset="1" stop-color="#8f2f22"/></linearGradient>
+    <linearGradient id="coffee" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a2f1b"/><stop offset="1" stop-color="#1e100a"/></linearGradient>
+
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <rect width="1200" height="900" fill="url(#glow)"/>
+  <circle cx="1005" cy="145" r="285" fill="#cf5637" opacity=".16"/>
+  <circle cx="140" cy="770" r="260" fill="#4b2d22" opacity=".08"/>
+  <path d="M0 710 C210 650 350 760 575 704 C795 650 960 688 1200 620 L1200 900 L0 900 Z" fill="#4b2d22" opacity=".055"/>
+  <path d="M90 168 C280 90 455 120 620 164 C805 214 980 182 1110 98" fill="none" stroke="#fffdf7" stroke-width="2" opacity=".3"/>
+  <path d="M74 202 C270 126 456 158 620 200 C810 250 985 216 1124 132" fill="none" stroke="#4b2d22" stroke-width="1.4" opacity=".08"/>
+  
+  <ellipse cx="597" cy="716" rx="285" ry="52" fill="#2c1d14" opacity=".2" filter="url(#softBlur)"/>
+  <path d="M758 395 C884 386 938 454 929 538 C920 624 845 662 754 637 L765 580 C817 596 861 575 867 529 C873 481 837 453 758 455 Z" fill="#8f2f22"/>
+  <path d="M775 427 C856 423 895 466 889 532 C883 591 833 617 768 601" fill="none" stroke="#f2dfbd" stroke-width="30" stroke-linecap="round" opacity=".92"/>
+  <path d="M398 316 C398 292 488 272 600 272 C712 272 802 292 802 316 L778 638 C775 683 700 716 600 716 C500 716 425 683 422 638 Z" fill="url(#enamel)"/>
+  <path d="M398 316 C398 340 488 360 600 360 C712 360 802 340 802 316" fill="none" stroke="#7e2d23" stroke-width="20"/>
+  <ellipse cx="600" cy="314" rx="202" ry="43" fill="url(#rim)"/>
+  <ellipse cx="600" cy="312" rx="169" ry="29" fill="url(#coffee)"/>
+  <path d="M468 316 C516 331 683 331 732 315" fill="none" stroke="#a76b42" stroke-width="5" opacity=".7"/>
+  <path d="M438 353 L459 635 C462 661 496 681 547 690" fill="none" stroke="#fff9ec" stroke-width="24" opacity=".32" stroke-linecap="round"/>
+  <path d="M745 365 L724 635" stroke="#7a573a" stroke-width="11" opacity=".18" stroke-linecap="round"/>
+  <path d="M472 452 C544 477 658 478 729 452" fill="none" stroke="#c24e37" stroke-width="16" opacity=".9"/>
+  <path d="M477 492 C546 514 653 514 723 492" fill="none" stroke="#c24e37" stroke-width="8" opacity=".5"/>
+  <circle cx="600" cy="556" r="54" fill="#c24e37" opacity=".95"/>
+  <path d="M573 571 L600 526 L627 571 Z" fill="#fff2dc"/>
+  <path d="M555 571 L645 571" stroke="#fff2dc" stroke-width="8" stroke-linecap="round"/>
+  <path d="M530 258 C498 222 528 195 502 158" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity=".42"/>
+  <path d="M602 252 C572 216 607 188 582 150" fill="none" stroke="#ffffff" stroke-width="8" stroke-linecap="round" opacity=".34"/>
+
+  <rect width="1200" height="900" filter="url(#grain)" opacity=".42"/>
+</svg>

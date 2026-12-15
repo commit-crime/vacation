@@ -114,3 +114,62 @@ export async function createRefund(input: { paymentIntentId: string; amountCents
     { idempotencyKey: `cancel-refund-${input.reservationId}` }
   )
 }
+
+export async function createStoreCheckoutSession(input: {
+  orderId: string
+  orderNumber: string
+  customerEmail: string
+  lines: Array<{ productId: string; productName: string; quantity: number; unitPriceCents: number }>
+  shippingCents: number
+  checkoutExpiresAt: Date
+  idempotencyKey: string
+}) {
+  const appUrl = getAppUrl()
+  const metadata = {
+    storeOrderId: input.orderId,
+    orderNumber: input.orderNumber,
+    checkoutKind: 'store_order'
+  }
+  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = input.lines.map((line) => ({
+    quantity: line.quantity,
+    price_data: {
+      currency: 'usd',
+      unit_amount: line.unitPriceCents,
+      product_data: {
+        name: line.productName,
+        metadata: { productId: line.productId, storeOrderId: input.orderId }
+      }
+    }
+  }))
+
+  return getStripe().checkout.sessions.create(
+    {
+      mode: 'payment',
+      allowed_payment_method_types: ['card'],
+      line_items: lineItems,
+      client_reference_id: input.orderId,
+      metadata,
+      customer_email: input.customerEmail,
+      success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
+      cancel_url: `${appUrl}/checkout/cancelled`,
+      expires_at: Math.floor(input.checkoutExpiresAt.getTime() / 1000),
+      payment_intent_data: { metadata },
+      phone_number_collection: { enabled: true },
+      shipping_address_collection: { allowed_countries: ['US'] },
+      shipping_options: [
+        {
+          shipping_rate_data: {
+            type: 'fixed_amount',
+            display_name: 'Standard shipping',
+            fixed_amount: { amount: input.shippingCents, currency: 'usd' },
+            delivery_estimate: {
+              minimum: { unit: 'business_day', value: 3 },
+              maximum: { unit: 'business_day', value: 7 }
+            }
+          }
+        }
+      ]
+    },
+    { idempotencyKey: input.idempotencyKey }
+  )
+}

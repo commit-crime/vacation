@@ -15,6 +15,20 @@
       "when": 1796882768940,
       "tag": "0001_acoustic_invisible_woman",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797287924138,
+      "tag": "0002_curly_marvel_boy",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797288650075,
+      "tag": "0003_giant_liz_osborn",
+      "breakpoints": true
     }
   ]
 }

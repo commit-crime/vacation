@@ -26,6 +26,9 @@ export function getPool() {
       max: 5,
       ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: true } : undefined
     })
+    globalForDatabase.__vacationPool.on('error', (error) => {
+      console.error('postgres_idle_client_error', { errorType: error.name })
+    })
   }
   return globalForDatabase.__vacationPool
 }

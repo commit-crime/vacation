@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "vacation-booking-site",
+      "name": "golden-hour-goods-store",
       "dependencies": {
         "@hookform/resolvers": "7.0.10",
         "@radix-ui/react-checkbox": "1.4.1",
@@ -35,7 +35,7 @@
         "@types/pg": "8.23.1",
         "@types/react": "19.3.3",
         "@types/react-dom": "19.3.0",
-        "dotenv": "^18.0.10",
+        "dotenv": "18.0.10",
         "drizzle-kit": "0.31.11",
         "embedded-postgres": "18.7.0-beta.19",
         "eslint": "9.39.5",

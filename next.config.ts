@@ -11,13 +11,13 @@ const securityHeaders = [
     key: 'Content-Security-Policy',
     value: [
       "default-src 'self'",
-      "script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com" + developmentScriptEval,
+      "script-src 'self' 'unsafe-inline'" + developmentScriptEval,
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      "img-src 'self' https:",
       "font-src 'self' data:",
-      "connect-src 'self' https://challenges.cloudflare.com",
-      "frame-src https://challenges.cloudflare.com",
-      "form-action 'self' https://checkout.stripe.com",
+      "connect-src 'self'",
+      "frame-src 'none'",
+      "form-action 'self'",
       "base-uri 'self'",
       "frame-ancestors 'none'",
       "object-src 'none'"
@@ -28,7 +28,8 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   images: {
-    formats: ['image/avif', 'image/webp']
+    formats: ['image/avif', 'image/webp'],
+    remotePatterns: [{ protocol: 'https', hostname: '**' }]
   },
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }]

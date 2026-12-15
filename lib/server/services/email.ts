@@ -1,11 +1,11 @@
 import 'server-only'
 
-import { and, eq, isNull } from 'drizzle-orm'
+import { and, eq, gt, isNotNull, isNull, or } from 'drizzle-orm'
 import { Resend } from 'resend'
 import { DateTime } from 'luxon'
 import { getAppUrl, getStaffNotificationEmails, siteConfig } from '@/lib/server/config/site'
 import { getDb } from '@/lib/server/db/client'
-import { reservations, type Reservation } from '@/lib/server/db/schema'
+import { orderItems, orders, reservations, type Order, type OrderItem, type Reservation } from '@/lib/server/db/schema'
 import { recordAuditEvent } from '@/lib/server/services/audit'
 import { decryptCancellationToken } from '@/lib/server/services/tokens'
 import type { InquiryRequestInput } from '@/lib/shared/schemas/inquiry'
@@ -17,6 +17,7 @@ type EmailMessage = {
   subject: string
   html: string
   text: string
+  developmentPreview?: string
 }
 
 type GlobalWithResend = typeof globalThis & { __vacationResend?: Resend }
@@ -39,14 +40,16 @@ function escapeHtml(value: unknown) {
 }
 
 function emailFrom() {
-  return process.env.EMAIL_FROM ?? `${siteConfig.name} <bookings@example.com>`
+  const configured = process.env.EMAIL_FROM
+  if (!configured && process.env.NODE_ENV === 'production') throw new Error('EMAIL_FROM is not configured')
+  return configured ?? `${siteConfig.name} <orders@example.com>`
 }
 
 async function sendEmail(message: EmailMessage) {
   const resend = getResend()
   if (!resend) {
     if (process.env.NODE_ENV === 'production') throw new Error('RESEND_API_KEY is not configured')
-    console.warn('email_delivery_simulated', { subject: message.subject, toCount: Array.isArray(message.to) ? message.to.length : 1 })
+    console.warn('email_delivery_simulated', { subject: message.subject, toCount: Array.isArray(message.to) ? message.to.length : 1, developmentPreview: message.developmentPreview })
     return { id: 'development-simulated' }
   }
 
@@ -285,7 +288,7 @@ export async function sendCancellationEmails(reservationId: string) {
 
 export async function sendStaffAlert(subject: string, body: string) {
   const html = baseLayout(subject, `<p>${escapeHtml(body)}</p>`)
-  await sendEmail({ to: staffRecipients(), subject: `[Golden Hour alert] ${subject}`, html, text: body })
+  await sendEmail({ to: staffRecipients(), subject: `[${siteConfig.name} alert] ${subject}`, html, text: body })
 }
 
 export async function sendRefundFailureAlert(reservationId: string, reason: string) {
@@ -317,4 +320,170 @@ export async function sendInquiryEmail(input: InquiryRequestInput) {
       .join('')}</dl>`
   )
   await sendEmail({ to: staffRecipients(), subject: `Custom-trip inquiry from ${input.name}`, html, text: lines.join('\n') })
+}
+
+function orderItemsText(items: OrderItem[], currency: string) {
+  return items.map((item) => `${item.quantity} × ${item.productName} — ${formatMoney(item.lineTotalCents, currency)}`).join('\n')
+}
+
+function orderItemsHtml(items: OrderItem[], currency: string) {
+  return `<ul style="padding-left:20px">${items
+    .map((item) => `<li>${item.quantity} × ${escapeHtml(item.productName)} — ${escapeHtml(formatMoney(item.lineTotalCents, currency))}</li>`)
+    .join('')}</ul>`
+}
+
+function orderShippingHtml(order: Order) {
+  const address = order.shippingAddress as { name?: string; line1?: string; line2?: string; city?: string; state?: string; postalCode?: string; country?: string } | null
+  if (!address) return '<p><strong>Shipping address:</strong> Stripe is still finishing address collection.</p>'
+  const lines = [address.name, address.line1, address.line2, [address.city, address.state, address.postalCode].filter(Boolean).join(', '), address.country].filter(Boolean)
+  return `<p><strong>Ship to:</strong><br/>${lines.map((line) => escapeHtml(line)).join('<br/>')}</p>`
+}
+
+async function loadOrder(orderId: string) {
+  const rows = await getDb().select().from(orders).where(eq(orders.id, orderId)).limit(1)
+  if (!rows[0]) throw new Error(`Order not found: ${orderId}`)
+  const items = await getDb().select().from(orderItems).where(eq(orderItems.orderId, orderId))
+  return { order: rows[0], items }
+}
+
+async function claimOrderCustomerConfirmation(orderId: string) {
+  const rows = await getDb()
+    .update(orders)
+    .set({ customerConfirmationSentAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(orders.id, orderId), isNull(orders.customerConfirmationSentAt)))
+    .returning()
+  return rows[0] ?? null
+}
+
+async function clearOrderCustomerConfirmation(orderId: string) {
+  await getDb().update(orders).set({ customerConfirmationSentAt: null, updatedAt: new Date() }).where(eq(orders.id, orderId))
+}
+
+async function claimOrderStaffNotification(orderId: string) {
+  const rows = await getDb()
+    .update(orders)
+    .set({ staffNotificationSentAt: new Date(), updatedAt: new Date() })
+    .where(and(eq(orders.id, orderId), isNull(orders.staffNotificationSentAt)))
+    .returning()
+  return rows[0] ?? null
+}
+
+async function clearOrderStaffNotification(orderId: string) {
+  await getDb().update(orders).set({ staffNotificationSentAt: null, updatedAt: new Date() }).where(eq(orders.id, orderId))
+}
+
+async function sendCustomerOrderConfirmation(order: Order, items: OrderItem[]) {
+  const claimed = await claimOrderCustomerConfirmation(order.id)
+  if (!claimed) return false
+  const text = [
+    `Order ${order.orderNumber} is confirmed.`,
+    '',
+    orderItemsText(items, order.currency),
+    '',
+    `Subtotal: ${formatMoney(order.subtotalCents, order.currency)}`,
+    `Shipping: ${formatMoney(order.shippingCents, order.currency)}`,
+    `Total paid: ${formatMoney(order.totalCents, order.currency)}`,
+    `View orders: ${getAppUrl()}/account/orders`
+  ].join('\n')
+  const html = baseLayout(
+    'Your order is confirmed',
+    `<p>Thanks for your order. Payment was verified and the order is now in the fulfillment queue.</p><p><strong>Order:</strong> ${escapeHtml(order.orderNumber)}</p>${orderItemsHtml(items, order.currency)}<p><strong>Subtotal:</strong> ${escapeHtml(formatMoney(order.subtotalCents, order.currency))}<br/><strong>Shipping:</strong> ${escapeHtml(formatMoney(order.shippingCents, order.currency))}<br/><strong>Total paid:</strong> ${escapeHtml(formatMoney(order.totalCents, order.currency))}</p>${orderShippingHtml(order)}<p><a href="${escapeHtml(`${getAppUrl()}/account/orders`)}" style="display:inline-block;background:#c65335;color:#ffffff;text-decoration:none;padding:13px 18px;border-radius:999px;font-weight:700">View order history</a></p>`
+  )
+  try {
+    await sendEmail({ to: order.customerEmail, subject: `Order confirmed: ${order.orderNumber}`, html, text })
+    return true
+  } catch (error) {
+    await clearOrderCustomerConfirmation(order.id)
+    throw error
+  }
+}
+
+async function sendStaffOrderNotification(order: Order, items: OrderItem[]) {
+  const claimed = await claimOrderStaffNotification(order.id)
+  if (!claimed) return false
+  const text = [
+    `New paid order: ${order.orderNumber}`,
+    `Customer: ${order.customerName} <${order.customerEmail}>`,
+    order.customerPhone ? `Phone: ${order.customerPhone}` : null,
+    '',
+    orderItemsText(items, order.currency),
+    '',
+    `Total: ${formatMoney(order.totalCents, order.currency)}`,
+    `Admin: ${getAppUrl()}/admin/orders/${order.id}`
+  ].filter(Boolean).join('\n')
+  const adminUrl = `${getAppUrl()}/admin/orders/${order.id}`
+  const html = baseLayout(
+    'New paid order',
+    `<p><strong>Order:</strong> ${escapeHtml(order.orderNumber)}</p><p><strong>Customer:</strong> ${escapeHtml(order.customerName)} &lt;${escapeHtml(order.customerEmail)}&gt;${order.customerPhone ? `<br/>Phone: ${escapeHtml(order.customerPhone)}` : ''}</p>${orderItemsHtml(items, order.currency)}<p><strong>Total:</strong> ${escapeHtml(formatMoney(order.totalCents, order.currency))}</p>${orderShippingHtml(order)}<p><a href="${escapeHtml(adminUrl)}">Open order in admin</a></p>`
+  )
+  try {
+    await sendEmail({ to: staffRecipients(), subject: `New order: ${order.orderNumber}`, html, text })
+    return true
+  } catch (error) {
+    await clearOrderStaffNotification(order.id)
+    throw error
+  }
+}
+
+export async function sendOrderConfirmationEmails(orderId: string) {
+  const { order, items } = await loadOrder(orderId)
+  const results = await Promise.allSettled([sendCustomerOrderConfirmation(order, items), sendStaffOrderNotification(order, items)])
+  for (const [index, result] of results.entries()) {
+    if (result.status === 'rejected') {
+      await recordAuditEvent(getDb(), {
+        orderId,
+        eventType: 'email_delivery_failed',
+        metadata: { email: index === 0 ? 'customer_order_confirmation' : 'staff_order_notification' }
+      })
+    }
+  }
+  if (results[0]?.status === 'rejected') {
+    await sendStaffAlert('Customer order confirmation email failed', `Order ${order.orderNumber} was paid, but the customer confirmation email failed.`)
+  }
+}
+
+export async function retryPendingOrderConfirmationEmails(now = new Date(), limit = 10) {
+  const retryWindowStart = new Date(now.getTime() - 24 * 60 * 60 * 1000)
+  const rows = await getDb()
+    .select({ id: orders.id })
+    .from(orders)
+    .where(
+      and(
+        eq(orders.paymentStatus, 'paid'),
+        isNotNull(orders.paidAt),
+        gt(orders.paidAt, retryWindowStart),
+        or(isNull(orders.customerConfirmationSentAt), isNull(orders.staffNotificationSentAt))
+      )
+    )
+    .limit(limit)
+
+  let attempted = 0
+  for (const row of rows) {
+    attempted += 1
+    try {
+      await sendOrderConfirmationEmails(row.id)
+    } catch (error) {
+      console.error('order_confirmation_retry_failed', { orderId: row.id, errorType: error instanceof Error ? error.name : 'unknown' })
+      await recordAuditEvent(getDb(), {
+        orderId: row.id,
+        eventType: 'email_delivery_failed',
+        metadata: { email: 'order_confirmation_retry', errorType: error instanceof Error ? error.name : 'unknown' }
+      })
+    }
+  }
+  return { scanned: rows.length, attempted }
+}
+
+export async function sendOrderPaymentReviewAlert(orderId: string, reason: string) {
+  await sendStaffAlert('Order payment needs review', `Order ${orderId}: ${reason}`)
+}
+
+export async function sendEmailVerificationEmail(input: { name: string; email: string; token: string }) {
+  const verificationUrl = `${getAppUrl()}/verify-email?token=${encodeURIComponent(input.token)}`
+  const text = [`Hi ${input.name},`, '', `Verify your ${siteConfig.name} account email: ${verificationUrl}`, '', 'This link expires in 24 hours.'].join('\n')
+  const html = baseLayout(
+    'Verify your email',
+    `<p>Hi ${escapeHtml(input.name)},</p><p>Verify your email address so orders associated with this email can safely appear in your account.</p><p><a href="${escapeHtml(verificationUrl)}" style="display:inline-block;background:#c65335;color:#ffffff;text-decoration:none;padding:13px 18px;border-radius:999px;font-weight:700">Verify email</a></p><p style="font-size:13px;color:#62755f">This link expires in 24 hours. If you did not create this account, you can ignore this email.</p>`
+  )
+  await sendEmail({ to: input.email, subject: `Verify your ${siteConfig.name} email`, html, text, developmentPreview: verificationUrl })
 }

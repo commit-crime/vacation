@@ -72,11 +72,46 @@ export async function setupIntegrationDatabase(): Promise<IntegrationDb> {
 }
 
 export async function cleanIntegrationDatabase(db: IntegrationDb) {
-  const { auditEvents, processedStripeEvents, rateLimitWindows, reservations } = await import('@/lib/server/db/schema')
+  const {
+    auditEvents,
+    authSessions,
+    emailVerificationTokens,
+    orderItems,
+    orders,
+    processedStripeEvents,
+    products,
+    rateLimitWindows,
+    reservations,
+    users
+  } = await import('@/lib/server/db/schema')
   await db.delete(auditEvents)
   await db.delete(processedStripeEvents)
+  await db.delete(orderItems)
+  await db.delete(orders)
+  await db.delete(authSessions)
+  await db.delete(emailVerificationTokens)
+  await db.delete(users)
+  await db.delete(products)
   await db.delete(rateLimitWindows)
   await db.delete(reservations)
+}
+
+export function productInsertFixture(overrides: Partial<import('@/lib/server/db/schema').NewProduct> = {}) {
+  return {
+    slug: `test-product-${crypto.randomUUID().slice(0, 8)}`,
+    name: 'Integration Test Product',
+    summary: 'A test product with enough summary length.',
+    description: 'A test product description that is comfortably long enough for validation.',
+    category: 'Test goods',
+    imagePath: '/media/products/weekender-bag.svg',
+    imageAlt: 'Integration product image',
+    priceCents: 2500,
+    compareAtPriceCents: null,
+    inventoryCount: 10,
+    active: true,
+    featured: false,
+    ...overrides
+  }
 }
 
 export function reservationInsertFixture(input: {

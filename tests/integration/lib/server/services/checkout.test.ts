@@ -1,28 +1,24 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { CheckoutRequestInput } from '@/lib/shared/schemas/checkout'
-import { cleanIntegrationDatabase, integrationTestsEnabled, reservationInsertFixture, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
+import { cleanIntegrationDatabase, integrationTestsEnabled, productInsertFixture, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
+import type { StoreCheckoutRequestInput } from '@/lib/shared/schemas/store'
 
 const stripeMocks = vi.hoisted(() => ({
-  createCheckoutSession: vi.fn(),
-  retrieveCheckoutSession: vi.fn(),
-  expireCheckoutSession: vi.fn(),
-  createRefund: vi.fn()
+  createStoreCheckoutSession: vi.fn(),
+  retrieveCheckoutSession: vi.fn()
 }))
 
 vi.mock('@/lib/server/services/stripe', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/server/services/stripe')>()
   return {
     ...actual,
-    createCheckoutSession: stripeMocks.createCheckoutSession,
-    retrieveCheckoutSession: stripeMocks.retrieveCheckoutSession,
-    expireCheckoutSession: stripeMocks.expireCheckoutSession,
-    createRefund: stripeMocks.createRefund
+    createStoreCheckoutSession: stripeMocks.createStoreCheckoutSession,
+    retrieveCheckoutSession: stripeMocks.retrieveCheckoutSession
   }
 })
 
 let db: IntegrationDb
 
-describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () => {
+describe.skipIf(!integrationTestsEnabled)('store checkout integration', () => {
   beforeAll(async () => {
     db = await setupIntegrationDatabase()
   })
@@ -30,9 +26,10 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
   beforeEach(async () => {
     await cleanIntegrationDatabase(db)
     vi.clearAllMocks()
-    stripeMocks.createCheckoutSession.mockImplementation(async (input: { reservation: { id: string } }) => ({
-      id: `cs_test_${input.reservation.id}`,
-      url: `https://checkout.stripe.test/${input.reservation.id}`
+    vi.stubEnv('SHIPPING_FLAT_RATE_CENTS', '599')
+    stripeMocks.createStoreCheckoutSession.mockImplementation(async (input: { orderId: string }) => ({
+      id: `cs_test_${input.orderId}`,
+      url: `https://checkout.stripe.test/cs_test_${input.orderId}`
     }))
     stripeMocks.retrieveCheckoutSession.mockImplementation(async (id: string) => ({
       id,
@@ -40,167 +37,195 @@ describe.skipIf(!integrationTestsEnabled)('checkout inventory integration', () =
       url: `https://checkout.stripe.test/${id}`,
       expires_at: Math.floor(Date.now() / 1000) + 1800
     }))
-    process.env.TOKEN_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64')
   })
 
-  async function packageFixture() {
-    const { packageOfferings } = await import('@/lib/server/config/offerings')
-    const offering = packageOfferings()[0]
-    const departure = offering?.departures[0]
-    if (!offering || !departure) throw new Error('Missing package fixture')
-    return { offering, departure }
+  async function insertProduct(overrides: Parameters<typeof productInsertFixture>[0] = {}) {
+    const { products } = await import('@/lib/server/db/schema')
+    const rows = await db.insert(products).values(productInsertFixture(overrides)).returning()
+    const product = rows[0]
+    if (!product) throw new Error('Product fixture was not inserted')
+    return product
   }
 
-  function checkoutInput(overrides: Pick<CheckoutRequestInput, 'offeringId'> & Partial<CheckoutRequestInput>): CheckoutRequestInput {
+  function checkoutInput(productId: string, quantity = 1, overrides: Partial<StoreCheckoutRequestInput> = {}): StoreCheckoutRequestInput {
     return {
-      departureId: null,
-      startDate: null,
-      endDate: null,
-      guestCount: 1,
-      policyAcknowledged: true as const,
+      items: [{ productId, quantity }],
       customer: { name: 'Integration Customer', email: `customer-${crypto.randomUUID()}@example.com` },
       idempotencyKey: crypto.randomUUID(),
       ...overrides
     }
   }
 
-  async function packageCheckoutInput(guestCount = 1) {
-    const { offering, departure } = await packageFixture()
-    return { input: checkoutInput({ offeringId: offering.id, departureId: departure.id, guestCount }), offering, departure }
-  }
+  it('quotes duplicate cart lines as one line with server pricing and shipping', async () => {
+    const { quoteCart } = await import('@/lib/server/services/cart')
+    const product = await insertProduct({ priceCents: 2500 })
 
-  it('creates a package hold and reduces remaining capacity', async () => {
-    const { createCheckout } = await import('@/lib/server/services/checkout')
-    const { evaluateAvailability } = await import('@/lib/server/services/availability')
-    const { input, offering, departure } = await packageCheckoutInput(2)
+    const quote = await quoteCart([
+      { productId: product.id, quantity: 1 },
+      { productId: product.id, quantity: 2 }
+    ])
 
-    const result = await createCheckout(input)
-    expect(result.reservationId).toBeTruthy()
-
-    const availability = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
-    expect(availability.remainingCapacity).toBe(departure.capacity - 2)
+    expect(quote.lines).toHaveLength(1)
+    expect(quote.lines[0]?.quantity).toBe(3)
+    expect(quote.lines[0]?.lineTotalCents).toBe(7500)
+    expect(quote.subtotalCents).toBe(7500)
+    expect(quote.shippingCents).toBe(599)
+    expect(quote.totalCents).toBe(8099)
+    expect(quote.issues).toEqual([])
   })
 
-  it('creates a rental hold that blocks overlapping dates but allows back-to-back stays', async () => {
-    const { createCheckout } = await import('@/lib/server/services/checkout')
-    const { evaluateAvailability } = await import('@/lib/server/services/availability')
-    const { rentalOfferings } = await import('@/lib/server/config/offerings')
-    const rental = rentalOfferings()[0]
-    if (!rental) throw new Error('Missing rental fixture')
+  it('creates an order, decrements inventory atomically, and stores purchased snapshots', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const { orderItems, orders, products } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const product = await insertProduct({ inventoryCount: 4, priceCents: 3000, name: 'Snapshot Product' })
+    const input = checkoutInput(product.id, 2)
 
-    await createCheckout(checkoutInput({
-      offeringId: rental.id,
-      startDate: '2027-03-12',
-      endDate: '2027-03-15',
-      guestCount: 4
-    }))
+    const result = await createStoreCheckout(input)
 
-    const overlap = await evaluateAvailability({ offeringId: rental.id, startDate: '2027-03-14', endDate: '2027-03-17', guestCount: 2 })
-    expect(overlap.available).toBe(false)
-    expect(overlap.reasons).toContain('overlapping_reservation')
-
-    const backToBack = await evaluateAvailability({ offeringId: rental.id, startDate: '2027-03-15', endDate: '2027-03-18', guestCount: 2 })
-    expect(backToBack.reasons).not.toContain('overlapping_reservation')
+    expect(result.checkoutUrl).toContain('https://checkout.stripe.test/')
+    const orderRows = await db.select().from(orders).where(eq(orders.id, result.orderId)).limit(1)
+    const order = orderRows[0]
+    expect(order).toMatchObject({
+      paymentStatus: 'pending_payment',
+      fulfillmentStatus: 'unfulfilled',
+      subtotalCents: 6000,
+      shippingCents: 599,
+      totalCents: 6599,
+      stripeCheckoutSessionId: `cs_test_${result.orderId}`
+    })
+    const itemRows = await db.select().from(orderItems).where(eq(orderItems.orderId, result.orderId))
+    expect(itemRows[0]).toMatchObject({ productName: 'Snapshot Product', unitPriceCents: 3000, quantity: 2, lineTotalCents: 6000 })
+    const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
+    expect(productRows[0]?.inventoryCount).toBe(2)
   })
 
-  it('prevents two simultaneous package checkout attempts from consuming final capacity', async () => {
-    const { createCheckout } = await import('@/lib/server/services/checkout')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { input, offering, departure } = await packageCheckoutInput(1)
-    await db.insert(reservations).values(
-      reservationInsertFixture({
-        offeringId: offering.id,
-        offeringTitle: offering.title,
-        offeringType: 'package',
-        departureId: departure.id,
-        startDate: departure.startDate,
-        endDate: departure.endDate,
-        guestCount: departure.capacity - 1,
-        amountTotalCents: 1000,
-        timezone: offering.timezone
-      })
-    )
+  it('rejects carts whose server-calculated subtotal exceeds the supported safe order maximum', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const product = await insertProduct({ inventoryCount: 20, priceCents: 600_000 })
 
-    const second = { ...input, customer: { ...input.customer, email: 'second@example.com' }, idempotencyKey: crypto.randomUUID() }
-    const results = await Promise.allSettled([createCheckout(input), createCheckout(second)])
+    await expect(createStoreCheckout(checkoutInput(product.id, 20))).rejects.toMatchObject({ code: 'cart_total_exceeded' })
+    expect(stripeMocks.createStoreCheckoutSession).not.toHaveBeenCalled()
+  })
+
+  it('prevents simultaneous checkout attempts from consuming the final unit twice', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const { products } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const product = await insertProduct({ inventoryCount: 1 })
+    const first = checkoutInput(product.id, 1)
+    const second = checkoutInput(product.id, 1)
+
+    const results = await Promise.allSettled([createStoreCheckout(first), createStoreCheckout(second)])
+
     expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
     expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
     const rejection = results.find((result) => result.status === 'rejected')
-    expect(rejection?.status === 'rejected' ? rejection.reason : null).toMatchObject({ code: 'inventory_unavailable' })
+    expect(rejection?.status === 'rejected' ? rejection.reason : null).toMatchObject({ code: expect.stringMatching(/^(inventory_unavailable|cart_validation_failed)$/) })
+    const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
+    expect(productRows[0]?.inventoryCount).toBe(0)
   })
 
-  it('prevents two simultaneous rental checkout attempts for the same dates', async () => {
-    const { createCheckout } = await import('@/lib/server/services/checkout')
-    const { rentalOfferings } = await import('@/lib/server/config/offerings')
-    const rental = rentalOfferings()[0]
-    if (!rental) throw new Error('Missing rental fixture')
-    const first = checkoutInput({ offeringId: rental.id, startDate: '2027-04-10', endDate: '2027-04-13', guestCount: 2 })
-    const second = checkoutInput({ offeringId: rental.id, startDate: '2027-04-10', endDate: '2027-04-13', guestCount: 2 })
-
-    const results = await Promise.allSettled([createCheckout(first), createCheckout(second)])
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1)
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1)
-  })
-
-  it('does not create duplicate reservations for a duplicate client idempotency key', async () => {
-    const { createCheckout } = await import('@/lib/server/services/checkout')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { input } = await packageCheckoutInput(1)
-
-    const first = await createCheckout(input)
-    const second = await createCheckout(input)
-    expect(second.reservationId).toBe(first.reservationId)
-    const rows = await db.select().from(reservations)
-    expect(rows).toHaveLength(1)
-  })
-
-  it('ignores expired holds in availability even before cleanup runs', async () => {
-    const { evaluateAvailability } = await import('@/lib/server/services/availability')
-    const { reservations } = await import('@/lib/server/db/schema')
-    const { offering, departure } = await packageFixture()
-    await db.insert(reservations).values(
-      reservationInsertFixture({
-        offeringId: offering.id,
-        offeringTitle: offering.title,
-        offeringType: 'package',
-        departureId: departure.id,
-        startDate: departure.startDate,
-        endDate: departure.endDate,
-        guestCount: departure.capacity,
-        status: 'held',
-        holdExpiresAt: new Date(Date.now() - 1000),
-        amountTotalCents: 1000,
-        timezone: offering.timezone
-      })
-    )
-
-    const availability = await evaluateAvailability({ offeringId: offering.id, departureId: departure.id, guestCount: 1 })
-    expect(availability.available).toBe(true)
-    expect(availability.remainingCapacity).toBe(departure.capacity)
-  })
-
-  it('rejects checkout creation when cancellation-policy acknowledgment is false', async () => {
-    const { POST } = await import('@/app/api/checkout/route')
-    const { input } = await packageCheckoutInput(1)
-    const response = await POST(new Request('http://localhost/api/checkout', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.30' },
-      body: JSON.stringify({ ...input, policyAcknowledged: false })
-    }))
-    expect(response.status).toBe(400)
-    const { reservations } = await import('@/lib/server/db/schema')
-    expect(await db.select().from(reservations)).toHaveLength(0)
-  })
-
-  it('compensates the hold when Stripe checkout creation fails', async () => {
-    const { createCheckout } = await import('@/lib/server/services/checkout')
-    const { reservations } = await import('@/lib/server/db/schema')
+  it('serializes concurrent identical idempotent submissions while Stripe startup is still in progress', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const { orders, products } = await import('@/lib/server/db/schema')
     const { eq } = await import('drizzle-orm')
-    const { input } = await packageCheckoutInput(1)
-    stripeMocks.createCheckoutSession.mockRejectedValueOnce(new Error('stripe unavailable'))
+    const product = await insertProduct({ inventoryCount: 5 })
+    const input = checkoutInput(product.id, 2)
+    let resolveStripeSession: ((value: { id: string; url: string }) => void) | undefined
+    stripeMocks.createStoreCheckoutSession.mockImplementationOnce(async (sessionInput: { orderId: string }) => await new Promise<{ id: string; url: string }>((resolve) => {
+      resolveStripeSession = resolve
+      void sessionInput
+    }))
 
-    await expect(createCheckout(input)).rejects.toMatchObject({ code: 'payment_startup_failed' })
-    const rows = await db.select().from(reservations).where(eq(reservations.idempotencyKey, input.idempotencyKey)).limit(1)
-    expect(rows[0]?.status).toBe('expired')
+    const firstPromise = createStoreCheckout(input)
+    while (!stripeMocks.createStoreCheckoutSession.mock.calls.length) await new Promise((resolve) => setTimeout(resolve, 5))
+    const secondPromise = createStoreCheckout(input)
+    resolveStripeSession?.({ id: 'cs_test_concurrent', url: 'https://checkout.stripe.test/cs_test_concurrent' })
+    const [first, second] = await Promise.all([firstPromise, secondPromise])
+
+    expect(second.orderId).toBe(first.orderId)
+    expect(second.checkoutUrl).toBe(first.checkoutUrl)
+    const orderRows = await db.select().from(orders).where(eq(orders.idempotencyKey, input.idempotencyKey))
+    expect(orderRows).toHaveLength(1)
+    const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
+    expect(productRows[0]?.inventoryCount).toBe(3)
+  })
+
+  it('replays the same checkout for a repeated idempotency key without double-decrementing inventory', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const { orders, products } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const product = await insertProduct({ inventoryCount: 5 })
+    const input = checkoutInput(product.id, 2)
+
+    const first = await createStoreCheckout(input)
+    const second = await createStoreCheckout(input)
+
+    expect(second.orderId).toBe(first.orderId)
+    expect(second.checkoutUrl).toBe(first.checkoutUrl)
+    expect(await db.select().from(orders)).toHaveLength(1)
+    const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
+    expect(productRows[0]?.inventoryCount).toBe(3)
+    expect(stripeMocks.createStoreCheckoutSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('replays the exact same client checkout payload despite server-side price drift', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const { products } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const product = await insertProduct({ inventoryCount: 5, priceCents: 3000 })
+    const input = checkoutInput(product.id, 1)
+    const first = await createStoreCheckout(input)
+
+    await db.update(products).set({ priceCents: 3500 }).where(eq(products.id, product.id))
+    const replayed = await createStoreCheckout(input)
+
+    expect(replayed.orderId).toBe(first.orderId)
+    expect(replayed.checkoutUrl).toBe(first.checkoutUrl)
+  })
+
+  it('sends an exact replay of an already-completed checkout session to the order success page instead of offering a duplicate checkout', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const product = await insertProduct({ inventoryCount: 5 })
+    const input = checkoutInput(product.id, 1)
+    const first = await createStoreCheckout(input)
+    stripeMocks.retrieveCheckoutSession.mockResolvedValueOnce({
+      id: `cs_test_${first.orderId}`,
+      status: 'complete',
+      url: null,
+      expires_at: Math.floor(Date.now() / 1000) - 10
+    })
+
+    const replayed = await createStoreCheckout(input)
+
+    expect(replayed.orderId).toBe(first.orderId)
+    expect(replayed.checkoutUrl).toContain(`/checkout/success?session_id=cs_test_${first.orderId}`)
+  })
+
+  it('rejects reuse of an idempotency key with a different cart fingerprint', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const product = await insertProduct({ inventoryCount: 5 })
+    const first = checkoutInput(product.id, 1)
+    await createStoreCheckout(first)
+
+    await expect(createStoreCheckout(checkoutInput(product.id, 2, { idempotencyKey: first.idempotencyKey, customer: first.customer }))).rejects.toMatchObject({ code: 'idempotency_conflict' })
+  })
+
+  it('compensates inventory when Stripe checkout startup fails', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const { orders, products } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const product = await insertProduct({ inventoryCount: 5 })
+    const input = checkoutInput(product.id, 2)
+    stripeMocks.createStoreCheckoutSession.mockRejectedValueOnce(new Error('stripe unavailable'))
+
+    await expect(createStoreCheckout(input)).rejects.toMatchObject({ code: 'payment_startup_failed' })
+
+    const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
+    expect(productRows[0]?.inventoryCount).toBe(5)
+    const orderRows = await db.select().from(orders).where(eq(orders.idempotencyKey, input.idempotencyKey)).limit(1)
+    expect(orderRows[0]?.paymentStatus).toBe('payment_failed')
+    expect(orderRows[0]?.inventoryReleasedAt).not.toBeNull()
   })
 })

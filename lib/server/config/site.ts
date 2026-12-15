@@ -1,23 +1,35 @@
 import 'server-only'
 
 export const siteConfig = {
-  name: 'Golden Hour Travel Co.',
+  name: 'Golden Hour Goods',
   shortName: 'Golden Hour',
-  tagline: 'Small-group trips and stay-ready rentals for students who want more than a basic break.',
+  tagline: 'Useful goods, small-batch favorites, and everyday upgrades shipped across the United States.',
   description:
-    'Curated college travel packages, simple vacation rentals, and custom trip planning with transparent pricing and secure checkout.',
-  supportEmail: 'hello@goldenhourtravel.co',
+    'Shop a carefully edited catalog of useful goods with transparent pricing, secure Stripe checkout, guest ordering, and optional customer accounts.',
+  supportEmail: 'hello@goldenhourgoods.co',
   supportPhone: '+1 (555) 013-2027',
-  addressLine: 'Serving student travelers across the United States',
+  addressLine: 'Shipping across the United States',
   socialProof: [
-    { quote: 'The easiest group trip we have ever planned. Everything was clear before we paid.', name: 'Maya R.', detail: 'University of Texas' },
-    { quote: 'The house matched the listing, check-in was simple, and the total price was upfront.', name: 'Evan T.', detail: 'Florida State University' },
-    { quote: 'It felt organized without feeling like a cookie-cutter tour.', name: 'Priya S.', detail: 'University of Michigan' }
+    { quote: 'The quality was better than expected and checkout took less than a minute.', name: 'Maya R.', detail: 'Repeat customer' },
+    { quote: 'Clear pricing, fast confirmation, and no surprise fees.', name: 'Evan T.', detail: 'Verified order' },
+    { quote: 'A small catalog that feels genuinely considered instead of endless.', name: 'Priya S.', detail: 'Verified order' }
   ]
 } as const
 
 export function getAppUrl() {
-  return (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+  const configured = (process.env.APP_URL ?? 'http://localhost:3000').replace(/\/$/, '')
+  const parsed = new URL(configured)
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('APP_URL must be an HTTP or HTTPS URL')
+  const localHostname = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '[::1]'
+  if (process.env.NODE_ENV === 'production' && parsed.protocol !== 'https:' && !localHostname) throw new Error('APP_URL must use HTTPS in production')
+  return configured
+}
+
+export function getAdminEmails() {
+  return (process.env.ADMIN_EMAILS ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase())
+    .filter(Boolean)
 }
 
 export function getStaffNotificationEmails() {

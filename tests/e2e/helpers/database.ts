@@ -1,10 +1,16 @@
-import { createDecipheriv, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
 
 let pool: Pool | null = null
 
 export function e2eDatabaseConfigured() {
-  return Boolean(process.env.DATABASE_URL) || process.env.E2E_DATABASE_READY === 'true'
+  return Boolean(process.env.DATABASE_URL)
+}
+
+export async function closeE2eDatabase() {
+  if (!pool) return
+  await pool.end()
+  pool = null
 }
 
 function getPool() {
@@ -13,76 +19,64 @@ function getPool() {
   return pool
 }
 
-export type E2eReservationRow = {
+export type E2eOrderRow = {
   id: string
-  status: string
-  cancellation_token_ciphertext: string | null
+  payment_status: string
+  fulfillment_status: string
   stripe_checkout_session_id: string | null
 }
 
-export async function findReservationByEmail(email: string): Promise<E2eReservationRow | null> {
-  const result = await getPool().query<E2eReservationRow>(
-    'select id, status, cancellation_token_ciphertext, stripe_checkout_session_id from reservations where customer_email = $1 order by created_at desc limit 1',
+export async function findOrderByEmail(email: string): Promise<E2eOrderRow | null> {
+  const result = await getPool().query<E2eOrderRow>(
+    'select id, payment_status, fulfillment_status, stripe_checkout_session_id from orders where customer_email = $1 order by created_at desc limit 1',
     [email.toLowerCase()]
   )
   return result.rows[0] ?? null
 }
 
-export async function waitForReservationStatus(email: string, statuses: string[], timeoutMs = 45_000) {
+export async function waitForOrderPaymentStatus(email: string, statuses: string[], timeoutMs = 45_000) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
-    const reservation = await findReservationByEmail(email)
-    if (reservation && statuses.includes(reservation.status)) return reservation
+    const order = await findOrderByEmail(email)
+    if (order && statuses.includes(order.payment_status)) return order
     await new Promise((resolve) => setTimeout(resolve, 1000))
   }
-  throw new Error(`Timed out waiting for ${email} reservation to reach ${statuses.join('/')}`)
+  throw new Error(`Timed out waiting for ${email} order to reach ${statuses.join('/')}`)
 }
 
-export async function insertBlockingReservation(input: {
-  offeringId: string
-  offeringTitle: string
-  destination: string
-  offeringType: 'package' | 'rental'
-  departureId?: string | null
-  startDate: string
-  endDate: string
-  guestCount: number
-  amountTotalCents: number
-  timezone: string
-}) {
-  const id = randomUUID()
+export async function insertGuestOrderForEmail(email: string, productName = 'E2E Guest Order Product') {
+  const orderId = randomUUID()
+  const orderNumber = `GH-E2E-${randomUUID().replaceAll('-', '').slice(0, 10).toUpperCase()}`
   await getPool().query(
-    `insert into reservations (
-      offering_id, offering_title, destination, offering_type, departure_id, start_date, end_date, guest_count,
-      status, customer_name, customer_email, amount_total_cents, price_snapshot, amount_refunded_cents, currency,
-      cancellation_policy_snapshot, timezone, idempotency_key, confirmed_at
-    ) values ($1,$2,$3,$4,$5,$6,$7,$8,'confirmed','E2E blocking fixture',$9,$10,$11::jsonb,0,'usd',$12::jsonb,$13,$14,now())`,
-    [
-      input.offeringId,
-      input.offeringTitle,
-      input.destination,
-      input.offeringType,
-      input.departureId ?? null,
-      input.startDate,
-      input.endDate,
-      input.guestCount,
-      `e2e-block-${id}@example.com`,
-      input.amountTotalCents,
-      JSON.stringify({ currency: 'usd', unitAmountCents: input.amountTotalCents, quantity: 1, fixedFeeCents: 0, subtotalCents: input.amountTotalCents, totalCents: input.amountTotalCents, label: 'E2E fixture' }),
-      JSON.stringify({ mode: 'non_refundable' }),
-      input.timezone,
-      randomUUID()
-    ]
+    `insert into orders (
+      id, order_number, customer_name, customer_email, payment_status, fulfillment_status,
+      subtotal_cents, shipping_cents, total_cents, currency, checkout_payload_hash, idempotency_key, paid_at
+    ) values ($1,$2,'E2E Guest',$3,'paid','unfulfilled',2500,0,2500,'usd',$4,$5,now())`,
+    [orderId, orderNumber, email.toLowerCase(), `hash-${orderId}`, randomUUID()]
   )
-  return id
+  await getPool().query(
+    `insert into order_items (order_id, product_id, product_name, product_slug, image_path, unit_price_cents, quantity, line_total_cents)
+     values ($1,null,$2,'e2e-guest-order-product','/media/products/camp-mug.svg',2500,1,2500)`,
+    [orderId, productName]
+  )
+  return { orderId, orderNumber, productName }
 }
 
-export function decryptCancellationTokenForTest(payload: string) {
-  const configured = process.env.TOKEN_ENCRYPTION_KEY
-  if (!configured) throw new Error('TOKEN_ENCRYPTION_KEY is required to decrypt test cancellation tokens')
-  const [version, ivValue, tagValue, ciphertextValue] = payload.split('.')
-  if (version !== 'v1' || !ivValue || !tagValue || !ciphertextValue) throw new Error('Unexpected cancellation token ciphertext format')
-  const decipher = createDecipheriv('aes-256-gcm', Buffer.from(configured, 'base64'), Buffer.from(ivValue, 'base64url'))
-  decipher.setAuthTag(Buffer.from(tagValue, 'base64url'))
-  return Buffer.concat([decipher.update(Buffer.from(ciphertextValue, 'base64url')), decipher.final()]).toString('utf8')
+export async function insertEmailVerificationTokenForEmail(email: string, token: string) {
+  const user = await getPool().query<{ id: string }>('select id from users where email = $1 limit 1', [email.toLowerCase()])
+  const userId = user.rows[0]?.id
+  if (!userId) throw new Error(`No user exists for ${email}`)
+  const tokenHash = createHash('sha256').update(token, 'utf8').digest('hex')
+  await getPool().query(
+    'insert into email_verification_tokens (user_id, token_hash, expires_at) values ($1,$2,now() + interval \'1 hour\')',
+    [userId, tokenHash]
+  )
+}
+
+export async function ensureProductInventory(slug: string, inventoryCount: number) {
+  await getPool().query('update products set inventory_count = greatest(inventory_count, $2), active = true where slug = $1', [slug, inventoryCount])
+}
+
+export async function clearRateLimitWindows() {
+  await getPool().query('delete from rate_limit_windows')
 }

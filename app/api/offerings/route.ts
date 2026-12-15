@@ -1,10 +1,8 @@
-import { NextResponse } from 'next/server'
-import { publicOfferings } from '@/lib/server/config/offerings'
+import { retiredTravelEndpoint } from '@/lib/server/services/retired'
 
 export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
 
 export async function GET() {
-  const response = NextResponse.json({ offerings: publicOfferings() })
-  response.headers.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300')
-  return response
+  return retiredTravelEndpoint()
 }

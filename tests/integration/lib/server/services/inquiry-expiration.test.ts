@@ -1,87 +1,160 @@
-import { beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { cleanIntegrationDatabase, integrationTestsEnabled, reservationInsertFixture, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { cleanIntegrationDatabase, integrationTestsEnabled, productInsertFixture, setupIntegrationDatabase, type IntegrationDb } from '@/tests/integration/helpers/database'
 
 let db: IntegrationDb
 
-describe.skipIf(!integrationTestsEnabled)('inquiry and expiration integration', () => {
+describe.skipIf(!integrationTestsEnabled)('catalog, cart, fulfillment, and store checkout expiration integration', () => {
   beforeAll(async () => {
     db = await setupIntegrationDatabase()
   })
 
   beforeEach(async () => {
     await cleanIntegrationDatabase(db)
+    vi.stubEnv('RESEND_API_KEY', '')
   })
 
-  it('accepts a valid inquiry and validates malformed input generically', async () => {
-    const { POST } = await import('@/app/api/inquiry/route')
-    const valid = {
-      name: 'Jordan Smith',
-      email: 'jordan@example.com',
-      phone: '',
-      destinationInterests: 'Costa Rica',
-      approximateDates: 'March 2027',
-      groupSize: 6,
-      budgetRange: '$1,000 per person',
-      notes: 'Beach and nightlife.',
-      turnstileToken: ''
+  function adminProductInput(slug = `managed-${crypto.randomUUID().slice(0, 8)}`) {
+    return {
+      slug,
+      name: 'Managed Product',
+      summary: 'A managed product summary with enough detail.',
+      description: 'A managed product description with enough detail for validation.',
+      category: 'Managed goods',
+      imagePath: '/media/products/camp-mug.svg',
+      imageAlt: 'Managed product image',
+      priceCents: 4200,
+      compareAtPriceCents: null,
+      inventoryCount: 7,
+      active: true,
+      featured: false
     }
-    const response = await POST(new Request('http://localhost/api/inquiry', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.10' },
-      body: JSON.stringify(valid)
-    }))
-    expect(response.status).toBe(200)
-    await expect(response.json()).resolves.toEqual({ received: true })
+  }
 
-    const invalid = await POST(new Request('http://localhost/api/inquiry', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.11' },
-      body: JSON.stringify({ ...valid, email: 'not-an-email' })
-    }))
-    expect(invalid.status).toBe(400)
+  async function insertProduct(overrides: Parameters<typeof productInsertFixture>[0] = {}) {
+    const { products } = await import('@/lib/server/db/schema')
+    const rows = await db.insert(products).values(productInsertFixture(overrides)).returning()
+    const product = rows[0]
+    if (!product) throw new Error('Product fixture was not inserted')
+    return product
+  }
+
+  async function insertOrder(input: { paymentStatus?: 'pending_payment' | 'paid' | 'payment_expired' | 'payment_failed' | 'payment_review' | 'refunded'; checkoutExpiresAt?: Date | null; paidAt?: Date | null } = {}) {
+    const { orders } = await import('@/lib/server/db/schema')
+    const rows = await db.insert(orders).values({
+      orderNumber: `GH-TEST-${crypto.randomUUID().slice(0, 8)}`,
+      customerName: 'Integration Customer',
+      customerEmail: 'integration@example.com',
+      paymentStatus: input.paymentStatus ?? 'pending_payment',
+      fulfillmentStatus: 'unfulfilled',
+      subtotalCents: 5000,
+      shippingCents: 0,
+      totalCents: 5000,
+      checkoutPayloadHash: crypto.randomUUID(),
+      idempotencyKey: crypto.randomUUID(),
+      checkoutExpiresAt: input.checkoutExpiresAt ?? null,
+      paidAt: input.paidAt ?? null
+    }).returning()
+    const order = rows[0]
+    if (!order) throw new Error('Order fixture was not inserted')
+    return order
+  }
+
+  it('creates, updates, lists, and protects unique product slugs for the admin catalog', async () => {
+    const { createProduct, getProductForAdmin, listActiveProducts, updateProduct } = await import('@/lib/server/services/catalog')
+    const input = adminProductInput('managed-weekender')
+    const created = await createProduct(input)
+
+    expect(created.slug).toBe('managed-weekender')
+    expect((await listActiveProducts()).map((product) => product.id)).toContain(created.id)
+
+    const updated = await updateProduct(created.id, { ...input, name: 'Managed Weekender', inventoryCount: 3, featured: true })
+    expect(updated.name).toBe('Managed Weekender')
+    expect(updated.inventoryCount).toBe(3)
+    expect(updated.featured).toBe(true)
+    expect((await getProductForAdmin(created.id))?.name).toBe('Managed Weekender')
+    await expect(createProduct({ ...input, slug: 'MANAGED-WEEKENDER'.toLowerCase() })).rejects.toMatchObject({ code: 'slug_unavailable' })
   })
 
-  it('enforces inquiry rate limits in PostgreSQL', async () => {
-    const { consumeRateLimit } = await import('@/lib/server/services/rate-limit')
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      await expect(consumeRateLimit({ name: 'inquiry-ip', identity: '203.0.113.20', limit: 6, windowSeconds: 3600 })).resolves.toMatchObject({ allowed: true })
-    }
-    await expect(consumeRateLimit({ name: 'inquiry-ip', identity: '203.0.113.20', limit: 6, windowSeconds: 3600 })).resolves.toMatchObject({ allowed: false, count: 7 })
-    await expect(consumeRateLimit({ name: 'inquiry-ip', identity: '203.0.113.21', limit: 6, windowSeconds: 3600 })).resolves.toMatchObject({ allowed: true, count: 1 })
+  it('hides inactive products from public catalog queries', async () => {
+    const { getActiveProductBySlug, listActiveProducts } = await import('@/lib/server/services/catalog')
+    const active = await insertProduct({ slug: 'active-product', active: true })
+    const inactive = await insertProduct({ slug: 'inactive-product', active: false })
+
+    expect((await listActiveProducts()).map((product) => product.id)).toContain(active.id)
+    expect((await listActiveProducts()).map((product) => product.id)).not.toContain(inactive.id)
+    expect(await getActiveProductBySlug('inactive-product')).toBeNull()
   })
 
-  it('expires only due holds and cleans elapsed rate-limit windows idempotently', async () => {
-    const { expireDueHolds } = await import('@/lib/server/services/expire-holds')
-    const { rateLimitWindows, reservations } = await import('@/lib/server/db/schema')
+  it('reports unavailable and insufficient-inventory cart issues without trusting client prices', async () => {
+    const { quoteCart } = await import('@/lib/server/services/cart')
+    const product = await insertProduct({ inventoryCount: 2, priceCents: 1111 })
+    const inactive = await insertProduct({ active: false })
+
+    const quote = await quoteCart([
+      { productId: product.id, quantity: 3 },
+      { productId: inactive.id, quantity: 1 }
+    ])
+
+    expect(quote.issues).toEqual(expect.arrayContaining([
+      expect.objectContaining({ productId: product.id, code: 'insufficient_inventory', availableQuantity: 2 }),
+      expect.objectContaining({ productId: inactive.id, code: 'unavailable' })
+    ]))
+    expect(quote.lines.find((line) => line.product.id === product.id)?.lineTotalCents).toBe(3333)
+  })
+
+  it('expires due store checkout inventory holds exactly once', async () => {
+    const { expireDueStoreCheckouts } = await import('@/lib/server/services/expire-store-checkouts')
+    const { orderItems, products, orders } = await import('@/lib/server/db/schema')
     const { eq } = await import('drizzle-orm')
-    const { rentalOfferings } = await import('@/lib/server/config/offerings')
-    const rental = rentalOfferings()[0]
-    if (!rental) throw new Error('Missing rental fixture')
-    const base = {
-      offeringId: rental.id,
-      offeringTitle: rental.title,
-      offeringType: 'rental' as const,
-      startDate: '2027-05-01',
-      endDate: '2027-05-04',
-      guestCount: 2,
-      amountTotalCents: 1000,
-      timezone: rental.timezone
-    }
-    const inserted = await db.insert(reservations).values([
-      reservationInsertFixture({ ...base, status: 'held', holdExpiresAt: new Date(Date.now() - 1000) }),
-      reservationInsertFixture({ ...base, status: 'held', holdExpiresAt: new Date(Date.now() + 60_000) })
-    ]).returning()
-    await db.insert(rateLimitWindows).values({ key: 'expired-window', count: 1, expiresAt: new Date(Date.now() - 1000) })
+    const product = await insertProduct({ inventoryCount: 3 })
+    const order = await insertOrder({ checkoutExpiresAt: new Date(Date.now() - 20 * 60_000) })
+    await db.insert(orderItems).values({
+      orderId: order.id,
+      productId: product.id,
+      productName: product.name,
+      productSlug: product.slug,
+      imagePath: product.imagePath,
+      unitPriceCents: product.priceCents,
+      quantity: 2,
+      lineTotalCents: product.priceCents * 2
+    })
 
-    const first = await expireDueHolds()
-    expect(first.expiredCount).toBe(1)
-    expect(first.deletedRateLimitWindowCount).toBe(1)
-    const second = await expireDueHolds()
+    const first = await expireDueStoreCheckouts(new Date())
+    const second = await expireDueStoreCheckouts(new Date())
+
+    expect(first).toMatchObject({ scanned: 1, expiredCount: 1 })
     expect(second.expiredCount).toBe(0)
+    const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
+    expect(productRows[0]?.inventoryCount).toBe(5)
+    const orderRows = await db.select().from(orders).where(eq(orders.id, order.id)).limit(1)
+    expect(orderRows[0]?.paymentStatus).toBe('payment_expired')
+    expect(orderRows[0]?.inventoryReleasedAt).not.toBeNull()
+  })
 
-    const due = await db.select().from(reservations).where(eq(reservations.id, inserted[0]?.id ?? '')).limit(1)
-    const active = await db.select().from(reservations).where(eq(reservations.id, inserted[1]?.id ?? '')).limit(1)
-    expect(due[0]?.status).toBe('expired')
-    expect(active[0]?.status).toBe('held')
+  it('retries missing order confirmation emails for recently paid orders during cleanup', async () => {
+    const { expireDueStoreCheckouts } = await import('@/lib/server/services/expire-store-checkouts')
+    const { orders } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const order = await insertOrder({ paymentStatus: 'paid', paidAt: new Date() })
+
+    const result = await expireDueStoreCheckouts(new Date())
+
+    expect(result.orderConfirmationRetryScanCount).toBe(1)
+    expect(result.orderConfirmationRetryAttemptCount).toBe(1)
+    const rows = await db.select().from(orders).where(eq(orders.id, order.id)).limit(1)
+    expect(rows[0]?.customerConfirmationSentAt).not.toBeNull()
+    expect(rows[0]?.staffNotificationSentAt).not.toBeNull()
+  })
+
+  it('prevents unpaid orders from being marked fulfilled and allows paid fulfillment transitions', async () => {
+    const { updateOrderFulfillment } = await import('@/lib/server/services/orders')
+    const pending = await insertOrder({ paymentStatus: 'pending_payment' })
+    const paid = await insertOrder({ paymentStatus: 'paid' })
+
+    await expect(updateOrderFulfillment(pending.id, 'fulfilled')).rejects.toMatchObject({ code: 'order_not_paid' })
+    const fulfilled = await updateOrderFulfillment(paid.id, 'fulfilled')
+    expect(fulfilled.fulfillmentStatus).toBe('fulfilled')
+    const unfulfilled = await updateOrderFulfillment(paid.id, 'unfulfilled')
+    expect(unfulfilled.fulfillmentStatus).toBe('unfulfilled')
   })
 })

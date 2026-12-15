@@ -10,7 +10,7 @@ export const Checkbox = forwardRef<HTMLButtonElement, ComponentPropsWithoutRef<t
     <CheckboxPrimitive.Root
       ref={ref}
       className={cn(
-        'flex h-5 w-5 shrink-0 items-center justify-center rounded border border-ink/30 bg-white text-white data-[state=checked]:border-pine data-[state=checked]:bg-pine focus:outline-none focus:ring-2 focus:ring-coral focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-ink/28 bg-white/80 text-white shadow-sm transition-all data-[state=checked]:border-pine data-[state=checked]:bg-pine focus:outline-none focus:ring-4 focus:ring-coral/14 disabled:cursor-not-allowed disabled:opacity-50',
         className
       )}
       {...props}

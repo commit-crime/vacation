@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 900" role="img" aria-label="Woven cotton towel">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbf6eb"/>
+      <stop offset="0.55" stop-color="#eadfc9"/>
+      <stop offset="1" stop-color="#d8c9ad"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="28%" r="70%">
+      <stop offset="0" stop-color="#fffdf7" stop-opacity=".9"/>
+      <stop offset=".58" stop-color="#c85538" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#5c432b" stop-opacity=".05"/>
+    </radialGradient>
+    <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="18"/></filter>
+    <filter id="grain" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency=".82" numOctaves="2" stitchTiles="stitch"/>
+      <feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .08 0"/>
+    </filter>
+    
+    <linearGradient id="towelBase" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3df"/><stop offset=".5" stop-color="#e8d1ae"/><stop offset="1" stop-color="#b9966d"/></linearGradient>
+    <linearGradient id="towelFold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff9ec"/><stop offset="1" stop-color="#d8b98a"/></linearGradient>
+    <pattern id="weave" width="16" height="16" patternUnits="userSpaceOnUse"><path d="M0 4 H16 M0 12 H16 M4 0 V16 M12 0 V16" stroke="#7d5b3a" stroke-width=".8" opacity=".16"/></pattern>
+
+  </defs>
+  <rect width="1200" height="900" fill="url(#bg)"/>
+  <rect width="1200" height="900" fill="url(#glow)"/>
+  <circle cx="1005" cy="145" r="285" fill="#c85538" opacity=".16"/>
+  <circle cx="140" cy="770" r="260" fill="#5c432b" opacity=".08"/>
+  <path d="M0 710 C210 650 350 760 575 704 C795 650 960 688 1200 620 L1200 900 L0 900 Z" fill="#5c432b" opacity=".055"/>
+  <path d="M90 168 C280 90 455 120 620 164 C805 214 980 182 1110 98" fill="none" stroke="#fffdf7" stroke-width="2" opacity=".3"/>
+  <path d="M74 202 C270 126 456 158 620 200 C810 250 985 216 1124 132" fill="none" stroke="#5c432b" stroke-width="1.4" opacity=".08"/>
+  
+  <ellipse cx="600" cy="728" rx="390" ry="57" fill="#2c1d14" opacity=".2" filter="url(#softBlur)"/>
+  <g transform="rotate(-3 600 520)">
+    <rect x="280" y="440" width="640" height="230" rx="54" fill="url(#towelBase)"/>
+    <rect x="280" y="440" width="640" height="230" rx="54" fill="url(#weave)"/>
+    <path d="M283 508 L917 508 M283 598 L917 598" stroke="#c85538" stroke-width="31" opacity=".9"/>
+    <path d="M283 544 L917 544" stroke="#23766c" stroke-width="13" opacity=".88"/>
+    <path d="M319 440 C340 512 340 594 319 670" stroke="#7d5b3a" stroke-width="5" opacity=".23"/>
+    <path d="M883 440 C860 515 861 594 883 670" stroke="#7d5b3a" stroke-width="5" opacity=".22"/>
+    <rect x="280" y="440" width="640" height="230" rx="54" fill="none" stroke="#7d5b3a" stroke-width="7" opacity=".22"/>
+  </g>
+  <g transform="rotate(4 600 390)">
+    <rect x="330" y="275" width="540" height="202" rx="48" fill="url(#towelFold)"/>
+    <rect x="330" y="275" width="540" height="202" rx="48" fill="url(#weave)"/>
+    <path d="M331 338 L869 338" stroke="#c85538" stroke-width="28" opacity=".92"/>
+    <path d="M331 378 L869 378" stroke="#23766c" stroke-width="12" opacity=".9"/>
+    <path d="M381 275 C402 338 402 410 381 477" stroke="#7d5b3a" stroke-width="5" opacity=".2"/>
+    <path d="M822 275 C801 342 801 409 822 477" stroke="#7d5b3a" stroke-width="5" opacity=".2"/>
+    <path d="M330 437 C480 478 715 480 870 437" fill="none" stroke="#8b6540" stroke-width="5" opacity=".22"/>
+    <rect x="330" y="275" width="540" height="202" rx="48" fill="none" stroke="#7d5b3a" stroke-width="7" opacity=".2"/>
+  </g>
+  <g stroke="#8a6543" stroke-width="5" stroke-linecap="round" opacity=".72">
+    <path d="M306 670 L291 720"/><path d="M342 674 L333 727"/><path d="M379 678 L374 730"/>
+    <path d="M889 664 L904 716"/><path d="M852 672 L861 727"/><path d="M815 676 L820 730"/>
+  </g>
+  <path d="M402 302 C515 335 690 336 805 302" fill="none" stroke="#fffaf0" stroke-width="7" opacity=".34"/>
+
+  <rect width="1200" height="900" filter="url(#grain)" opacity=".42"/>
+</svg>
