@@ -25,7 +25,14 @@ export function CartClient({ account }: { account: SafeUser | null }) {
   const [quoteResult, setQuoteResult] = useState<{ key: string; quote?: CartQuoteDTO; error?: string } | null>(null)
   const [customerName, setCustomerName] = useState(account?.name ?? '')
   const [customerEmail, setCustomerEmail] = useState(account?.email ?? '')
-  const [customerPhone, setCustomerPhone] = useState('')
+  const [customerPhone, setCustomerPhone] = useState(account?.phone ?? '')
+  const [shippingRecipientName, setShippingRecipientName] = useState(account?.shippingAddress?.name ?? account?.name ?? '')
+  const [shippingLine1, setShippingLine1] = useState(account?.shippingAddress?.line1 ?? '')
+  const [shippingLine2, setShippingLine2] = useState(account?.shippingAddress?.line2 ?? '')
+  const [shippingCity, setShippingCity] = useState(account?.shippingAddress?.city ?? '')
+  const [shippingState, setShippingState] = useState(account?.shippingAddress?.state ?? '')
+  const [shippingPostalCode, setShippingPostalCode] = useState(account?.shippingAddress?.postalCode ?? '')
+  const [shippingCountry, setShippingCountry] = useState(account?.shippingAddress?.country ?? 'US')
   const [serverError, setServerError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -76,7 +83,14 @@ export function CartClient({ account }: { account: SafeUser | null }) {
   const linesByProductId = useMemo(() => new Map((quote?.lines ?? []).map((line) => [line.product.id, line])), [quote])
   const unavailableIssues = quote?.issues.filter((issue) => issue.code === 'unavailable') ?? []
   const guestCustomerReady = customerName.trim().length >= 2 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim())
-  const customerReady = Boolean(account) || guestCustomerReady
+  const shippingReady = Boolean(
+    shippingLine1.trim().length >= 2 &&
+    shippingCity.trim().length >= 2 &&
+    shippingState.trim().length >= 2 &&
+    /^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$/.test(shippingPostalCode.trim()) &&
+    shippingCountry === 'US'
+  )
+  const customerReady = (Boolean(account) || guestCustomerReady) && shippingReady
   const canCheckout = Boolean(items?.length && quote?.lines.length && quote.issues.length === 0 && customerReady && !loadingQuote && !submitting)
 
   function changeQuantity(productId: string, quantity: number) {
@@ -97,11 +111,29 @@ export function CartClient({ account }: { account: SafeUser | null }) {
         email: (account?.email ?? customerEmail).trim().toLowerCase(),
         ...(customerPhone.trim() ? { phone: customerPhone.trim() } : {})
       }
+      const shippingAddress = {
+        name: (shippingRecipientName.trim() || customer.name).trim(),
+        line1: shippingLine1.trim(),
+        ...(shippingLine2.trim() ? { line2: shippingLine2.trim() } : {}),
+        city: shippingCity.trim(),
+        state: shippingState.trim(),
+        postalCode: shippingPostalCode.trim(),
+        country: 'US' as const
+      }
       const payloadFingerprint = JSON.stringify({
+        customer: { name: customer.name, email: customer.email, phone: customer.phone ?? null },
         items: normalizedItems.sort((a, b) => a.productId.localeCompare(b.productId)),
-        customer: { name: customer.name, email: customer.email, phone: customer.phone ?? null }
+        shippingAddress: {
+          name: shippingAddress.name,
+          line1: shippingAddress.line1,
+          line2: shippingAddress.line2 ?? null,
+          city: shippingAddress.city,
+          state: shippingAddress.state,
+          postalCode: shippingAddress.postalCode,
+          country: shippingAddress.country
+        }
       })
-      const payload = { items: normalizedItems, customer, idempotencyKey: await checkoutAttemptKeyForFingerprint(payloadFingerprint) }
+      const payload = { items: normalizedItems, customer, shippingAddress, idempotencyKey: await checkoutAttemptKeyForFingerprint(payloadFingerprint) }
 
       const response = await fetch('/api/store/checkout', {
         method: 'POST',
@@ -241,16 +273,53 @@ export function CartClient({ account }: { account: SafeUser | null }) {
             <Label htmlFor="customerPhone" className="text-shell">Phone <span className="font-normal text-shell/45">(optional)</span></Label>
             <Input id="customerPhone" type="tel" autoComplete="tel" value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} className="input-dark" />
           </div>
+
+          <fieldset className="border-t border-shell/12 pt-4">
+            <legend className="editorial-label text-sun">Shipping address</legend>
+            {account?.shippingAddress ? <p className="mt-2 text-xs leading-5 text-shell/58">Prefilled from your profile. Changes here apply only to this order.</p> : null}
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <div className="col-span-2 space-y-2">
+                <Label htmlFor="checkoutShippingName" className="text-shell">Recipient name</Label>
+                <Input id="checkoutShippingName" autoComplete="shipping name" maxLength={120} value={shippingRecipientName} onChange={(event) => setShippingRecipientName(event.target.value)} className="input-dark" placeholder={account?.name ?? 'Recipient name'} />
+              </div>
+              <div className="col-span-2 space-y-2">
+                <Label htmlFor="checkoutShippingLine1" className="text-shell">Address line 1</Label>
+                <Input id="checkoutShippingLine1" autoComplete="shipping address-line1" required minLength={2} maxLength={160} value={shippingLine1} onChange={(event) => setShippingLine1(event.target.value)} className="input-dark" />
+              </div>
+              <div className="col-span-2 space-y-2">
+                <Label htmlFor="checkoutShippingLine2" className="text-shell">Address line 2 <span className="font-normal text-shell/45">(optional)</span></Label>
+                <Input id="checkoutShippingLine2" autoComplete="shipping address-line2" maxLength={160} value={shippingLine2} onChange={(event) => setShippingLine2(event.target.value)} className="input-dark" />
+              </div>
+              <div className="col-span-2 space-y-2 sm:col-span-1">
+                <Label htmlFor="checkoutShippingCity" className="text-shell">City</Label>
+                <Input id="checkoutShippingCity" autoComplete="shipping address-level2" required minLength={2} maxLength={100} value={shippingCity} onChange={(event) => setShippingCity(event.target.value)} className="input-dark" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="checkoutShippingState" className="text-shell">State</Label>
+                <Input id="checkoutShippingState" autoComplete="shipping address-level1" required minLength={2} maxLength={100} value={shippingState} onChange={(event) => setShippingState(event.target.value)} className="input-dark" />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="checkoutShippingPostal" className="text-shell">ZIP code</Label>
+                <Input id="checkoutShippingPostal" autoComplete="shipping postal-code" required maxLength={20} value={shippingPostalCode} onChange={(event) => setShippingPostalCode(event.target.value)} className="input-dark" />
+              </div>
+              <div className="col-span-2 space-y-2">
+                <Label htmlFor="checkoutShippingCountry" className="text-shell">Country</Label>
+                <Select id="checkoutShippingCountry" autoComplete="shipping country" value={shippingCountry} onChange={(event) => setShippingCountry(event.target.value)} className="input-dark">
+                  <option value="US">United States</option>
+                </Select>
+              </div>
+            </div>
+          </fieldset>
         </div>
 
         {serverError ? <ErrorMessage className="mt-4 text-[#ffb59f]">{serverError}</ErrorMessage> : null}
-        {!customerReady ? <p className="mt-4 text-xs font-bold uppercase tracking-[0.13em] text-shell/52">Enter your name and a valid email to continue.</p> : null}
+        {!customerReady ? <p className="mt-4 text-xs font-bold uppercase tracking-[0.13em] text-shell/52">Enter contact and complete shipping details to continue.</p> : null}
         <Button type="button" size="lg" className="mt-6 w-full" disabled={!canCheckout} onClick={submitCheckout}>
           {submitting ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden /> : <CreditCard className="h-5 w-5" aria-hidden />}
           Continue to secure checkout
         </Button>
         {!account ? <p className="mt-3 text-center text-xs text-shell/58"><Link href="/login?next=/cart" className="underline decoration-shell/40 underline-offset-4 hover:text-sun">Log in</Link> or <Link href="/signup?next=/cart" className="underline decoration-shell/40 underline-offset-4 hover:text-sun">create an account</Link> before checkout if you want the order attached immediately.</p> : null}
-        <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-shell/58"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sun" aria-hidden /> Payment and shipping address collection happen on Stripe-hosted checkout. Card details never touch this website.</p>
+        <p className="mt-4 flex items-start gap-2 text-xs leading-5 text-shell/58"><ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-sun" aria-hidden /> Payment happens on Stripe-hosted checkout. Card details never touch this website; the shipping address above is attached to your order.</p>
       </aside>
     </div>
   )

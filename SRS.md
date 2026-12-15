@@ -129,6 +129,8 @@ Important columns:
 - `email text not null unique`
 - `password_hash text not null`
 - `role user_role not null default 'customer'`
+- `phone text`
+- `shipping_address jsonb`
 - `email_verified_at timestamptz`
 - `last_login_at timestamptz`
 - `created_at`, `updated_at`
@@ -138,6 +140,8 @@ Rules:
 1. Emails are normalized lowercase before storage/authentication.
 2. The configured `ADMIN_EMAILS` environment list plus completed email verification is the effective authorization boundary even though a role column exists for operational visibility.
 3. Password hashes are never returned in DTOs.
+4. Profile edits may update display name, phone, and default US shipping address; email changes remain unsupported because email verification anchors order visibility.
+5. Account deletion is password-confirmed and removes the user row, sessions, and verification tokens. Order rows are preserved for operations with `orders.user_id` set null by database rule.
 
 ### 4.2 `auth_sessions`
 
@@ -358,7 +362,27 @@ Current parameters are `N=16384`, `r=8`, `p=1`, 16-byte random salts, and 64-byt
 
 `POST /api/auth/logout` deletes the server-side session matching the current cookie and clears the cookie.
 
-### 5.6 Email verification
+### 5.6 Profile update
+
+`PATCH /api/auth/profile`
+
+1. Requires an authenticated session.
+2. Validates display name, optional phone, and optional default shipping address with Zod.
+3. Treats omitted phone/address fields as unchanged and explicit nulls as clearing those fields.
+4. Rejects incomplete shipping addresses rather than storing unusable partial defaults.
+5. Returns only the safe user DTO and records a non-sensitive audit event.
+
+### 5.7 Account deletion
+
+`DELETE /api/auth/account`
+
+1. Requires an authenticated session and the current account password.
+2. Applies user/IP rate limits to password confirmation attempts.
+3. Deletes sessions and verification tokens, deletes the user row in one transaction, and relies on `orders.user_id ... on delete set null` to detach historical orders.
+4. Preserves completed order rows required for payment, tax, fulfillment, and audit operations; deletion UI must disclose that retention.
+5. Clears the current HTTP-only session cookie.
+
+### 5.8 Email verification
 
 `POST /api/auth/verify-email`
 
@@ -370,7 +394,7 @@ Current parameters are `N=16384`, `r=8`, `p=1`, 16-byte random salts, and 64-byt
 
 `POST /api/auth/resend-verification` requires an authenticated user and is rate limited. It creates a superseding token and sends email.
 
-### 5.7 Admin authorization
+### 5.9 Admin authorization
 
 Admin pages use server-side redirects for unauthenticated/non-admin users. Admin APIs independently call server authorization logic and return:
 
@@ -449,6 +473,14 @@ Request shape:
 {
   "items": [{ "productId": "uuid", "quantity": 1 }],
   "customer": { "name": "Ada", "email": "ada@example.com", "phone": "+1 555 0100" },
+  "shippingAddress": {
+    "name": "Ada",
+    "line1": "100 Test Street",
+    "city": "Austin",
+    "state": "TX",
+    "postalCode": "78701",
+    "country": "US"
+  },
   "idempotencyKey": "uuid"
 }
 ```
@@ -456,9 +488,9 @@ Request shape:
 Behavior:
 
 1. Validates request and applies IP/email rate limits.
-2. Loads current session. For authenticated customers, account name/email override browser-supplied customer identity.
+2. Loads current session. For authenticated customers, account name/email override browser-supplied customer identity. Saved account shipping details are used by the browser as editable prefill values, while the submitted shipping address is always validated server-side.
 3. Re-quotes cart server-side and rejects unavailable/insufficient items. Carts above the configured maximum supported subtotal are rejected before order insertion so integer totals and Stripe limits cannot overflow.
-4. Canonicalizes customer identity and submitted item quantities into a SHA-256 checkout payload hash. Server-derived totals are intentionally excluded so a retry of the exact same client payload remains a retry even if catalog pricing changes while the original session is open.
+4. Canonicalizes customer identity, validated shipping address, and submitted item quantities into a SHA-256 checkout payload hash. Server-derived totals are intentionally excluded so a retry of the exact same client payload remains a retry even if catalog pricing changes while the original session is open.
 5. Checks idempotency key before creating a new order.
 6. Creates pending order, decrements inventory, inserts item snapshots, and records audit event in one transaction.
 7. Creates a Stripe Checkout Session.
@@ -532,8 +564,8 @@ Store Checkout Sessions are created with:
 - cancel URL `/checkout/cancelled` without exposing an order identifier unnecessarily
 - expiration aligned with application inventory allocation
 - payment-intent metadata
+- payment-intent shipping details matching the validated storefront shipping address
 - phone collection enabled
-- shipping address collection for the configured allowed countries
 - flat-rate standard shipping option using server-configured cents
 
 Stripe amount/currency are not trusted blindly during confirmation; they are reconciled against the order.
@@ -596,7 +628,7 @@ For a completed paid checkout session:
 3. Verify Stripe payment status is paid/no-payment-required.
 4. Compare `amount_total` and currency to order totals.
 5. Detect payment after inventory release.
-6. Lock the order row, re-check release/refund state under that lock, and atomically update payment state, payment intent/charge IDs, phone, shipping address, refund total, and paid timestamp only from eligible states. Late payment after inventory release must remain payment review even when expiry and completion webhooks race.
+6. Lock the order row, re-check release/refund state under that lock, and atomically update payment state, payment intent/charge IDs, phone, refund total, and paid timestamp only from eligible states. Shipping captured at checkout is preserved unless a newer Stripe-collected shipping snapshot exists. Late payment after inventory release must remain payment review even when expiry and completion webhooks race.
 7. Record audit event in the same transaction.
 8. Send customer/staff confirmation emails only for normal paid state.
 9. Send payment-review alert for exception state.

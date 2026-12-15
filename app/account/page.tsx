@@ -1,8 +1,10 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { MailCheck, PackageSearch, ShieldCheck, UserRound } from 'lucide-react'
+import { MailCheck, PackageSearch, ShieldCheck } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
+import { DeleteAccountPanel } from '@/features/auth/components/delete-account-panel'
 import { LogoutButton } from '@/features/auth/components/logout-button'
+import { ProfileForm } from '@/features/auth/components/profile-form'
 import { ResendVerificationButton } from '@/features/auth/components/resend-verification-button'
 import { requireAccountPage } from '@/lib/server/services/auth'
 import { cn } from '@/lib/shared/utils/cn'
@@ -28,36 +30,29 @@ export default async function AccountPage() {
           <LogoutButton />
         </div>
 
-        <div className="mt-8 grid gap-5 lg:grid-cols-3">
-          <section className="premium-card p-6" aria-labelledby="profile-heading">
-            <UserRound className="h-8 w-8 text-coral" aria-hidden />
-            <h2 id="profile-heading" className="mt-4 font-display text-4xl leading-none tracking-[-0.035em] text-ink">Profile</h2>
-            <dl className="mt-5 space-y-3 text-sm">
-              <div><dt className="editorial-label text-moss">Name</dt><dd className="mt-1 font-bold text-ink">{user.name}</dd></div>
-              <div><dt className="editorial-label text-moss">Email</dt><dd className="mt-1 break-all font-bold text-ink">{user.email}</dd></div>
-              <div><dt className="editorial-label text-moss">Role</dt><dd className="mt-1 font-bold capitalize text-ink">{user.role}</dd></div>
-            </dl>
-          </section>
+        <div className="mt-8 grid gap-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(19rem,0.65fr)] lg:items-start">
+          <ProfileForm user={user} />
+          <div className="space-y-5">
+            <section className="premium-card p-6" aria-labelledby="verification-heading">
+              <MailCheck className={user.emailVerified ? 'h-8 w-8 text-pine' : 'h-8 w-8 text-coral'} aria-hidden />
+              <h2 id="verification-heading" className="mt-4 font-display text-4xl leading-none tracking-[-0.035em] text-ink">Email verification</h2>
+              {user.emailVerified ? (
+                <p className="mt-4 text-sm leading-6 text-ink/66">Your email is verified. Orders placed as a guest with this email can appear in your order history.</p>
+              ) : (
+                <>
+                  <p className="mt-4 text-sm leading-6 text-ink/66">Verify your email before guest orders using this address are shown in your account. New signed-in orders are attached immediately either way.</p>
+                  <div className="mt-5"><ResendVerificationButton /></div>
+                </>
+              )}
+            </section>
 
-          <section className="premium-card p-6" aria-labelledby="verification-heading">
-            <MailCheck className={user.emailVerified ? 'h-8 w-8 text-pine' : 'h-8 w-8 text-coral'} aria-hidden />
-            <h2 id="verification-heading" className="mt-4 font-display text-4xl leading-none tracking-[-0.035em] text-ink">Email verification</h2>
-            {user.emailVerified ? (
-              <p className="mt-4 text-sm leading-6 text-ink/66">Your email is verified. Orders placed as a guest with this email can appear in your order history.</p>
-            ) : (
-              <>
-                <p className="mt-4 text-sm leading-6 text-ink/66">Verify your email before guest orders using this address are shown in your account. New signed-in orders are attached immediately either way.</p>
-                <div className="mt-5"><ResendVerificationButton /></div>
-              </>
-            )}
-          </section>
-
-          <section className="premium-card-dark p-6 text-shell" aria-labelledby="orders-heading">
-            <PackageSearch className="h-8 w-8 text-sun" aria-hidden />
-            <h2 id="orders-heading" className="mt-4 font-display text-4xl leading-none tracking-[-0.035em]">Orders</h2>
-            <p className="mt-4 text-sm leading-6 text-shell/68">Review payment and fulfillment status, items, totals, and shipping details for orders visible to this account.</p>
-            <Link href="/account/orders" className={cn(buttonVariants({ variant: 'inverse' }), 'mt-6')}>View order history</Link>
-          </section>
+            <section className="premium-card-dark p-6 text-shell" aria-labelledby="orders-heading">
+              <PackageSearch className="h-8 w-8 text-sun" aria-hidden />
+              <h2 id="orders-heading" className="mt-4 font-display text-4xl leading-none tracking-[-0.035em]">Orders</h2>
+              <p className="mt-4 text-sm leading-6 text-shell/68">Review payment and fulfillment status, items, totals, and shipping details for orders visible to this account.</p>
+              <Link href="/account/orders" className={cn(buttonVariants({ variant: 'inverse' }), 'mt-6')}>View order history</Link>
+            </section>
+          </div>
         </div>
 
         {user.role === 'admin' ? (
@@ -68,6 +63,8 @@ export default async function AccountPage() {
             <Link href="/admin" className={cn(buttonVariants(), 'mt-5')}>Open admin</Link>
           </section>
         ) : null}
+
+        <DeleteAccountPanel />
       </div>
     </main>
   )

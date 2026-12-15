@@ -89,7 +89,7 @@ async function confirmPaidStoreCheckoutSession(session: Stripe.Checkout.Session)
         stripeChargeId: chargeId ?? current.stripeChargeId,
         amountRefundedCents: sql`greatest(${orders.amountRefundedCents}, ${succeededRefundTotal})`,
         customerPhone: session.customer_details?.phone ?? current.customerPhone,
-        shippingAddress,
+        shippingAddress: shippingAddress ?? current.shippingAddress,
         paidAt: current.paidAt ?? new Date(),
         updatedAt: new Date()
       })

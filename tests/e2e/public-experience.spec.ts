@@ -37,8 +37,12 @@ test.describe('public store experience', () => {
     await expect(page.getByRole('heading', { name: /Your cart/i })).toBeVisible()
     await expect(page.getByText('Canvas Weekender Bag')).toBeVisible()
     await expect(page.getByRole('heading', { name: /Order summary/i })).toBeVisible()
-    await page.getByLabel('Name').fill('E2E Shopper')
+    await page.getByLabel('Name', { exact: true }).fill('E2E Shopper')
     await page.getByLabel('Email').fill('e2e-shopper@example.com')
+    await page.getByLabel('Address line 1').fill('100 Test Street')
+    await page.getByLabel('City').fill('Austin')
+    await page.getByLabel('State').fill('TX')
+    await page.getByLabel('ZIP code').fill('78701')
     await expect(page.getByRole('button', { name: /Continue to secure checkout/i })).toBeEnabled({ timeout: 15_000 })
   })
 

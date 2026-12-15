@@ -17,13 +17,15 @@ A unified Next.js App Router ecommerce application with a database-managed produ
 - Public home, catalog, product-detail, FAQ, cart, checkout-result, and account pages
 - Database-backed products with slug, category, copy, imagery, price, compare-at price, inventory, active flag, and featured flag
 - Browser-local cart; price, product availability, and inventory are always revalidated server-side
-- Guest checkout and signed-in checkout through Stripe-hosted payment pages
+- Guest checkout and signed-in checkout through Stripe-hosted payment pages, with validated shipping details collected before handoff
 - Atomic inventory allocation while checkout is pending, with expiry/release for unpaid sessions
 - Signed Stripe webhook processing with duplicate-event protection, amount/currency validation, payment review state, shipping-address capture, expiry handling, and refund reconciliation
 - Optional signup/login using scrypt password hashes and opaque HTTP-only session cookies
+- Customer profile editing for display name, phone, and a default US shipping address used to prefill checkout
+- Password-confirmed self-service account deletion with session invalidation while operational order records are preserved
 - Email verification before email-matched guest orders are exposed in an account
 - Customer order list/detail pages with payment and fulfillment state
-- Admin dashboard, product create/edit screens, order detail screens, and fulfillment toggles
+- Admin dashboard, customer directory, product create/edit screens, order detail screens, and fulfillment toggles
 - Customer order confirmation, staff order notification, payment review, and email verification messages
 - Legacy travel-booking pages redirect to the shop and legacy booking mutation endpoints return `410 Gone`
 
@@ -36,13 +38,18 @@ A unified Next.js App Router ecommerce application with a database-managed produ
    ```
    This repository uses `bun.lock` as its dependency lockfile; use Bun consistently in development and deployment.
 3. Copy `.env.example` to `.env` and fill in values.
-4. Provision a local or managed PostgreSQL database and set `DATABASE_URL`.
+4. Provision a local or managed PostgreSQL database and set `DATABASE_URL`. For managed PostgreSQL that requires TLS, prefer `sslmode=verify-full` over the legacy `sslmode=require` alias so current and future `pg` versions preserve certificate verification.
 5. Run migrations:
    ```sh
    bun run db:migrate
    ```
    The ecommerce migration seeds a small starter catalog using local SVG artwork. Store staff can edit or deactivate those products in the admin area.
-6. Start development:
+6. Set `ADMIN_EMAILS` in `.env` to the owner email, then bootstrap that trusted admin account:
+   ```sh
+   bun run admin:create owner@example.com "Store Owner"
+   ```
+   The command creates or promotes a verified admin database account and prints a generated password when one is needed. Store that password securely. For an existing account, add `--reset-password` only when intentionally rotating the password.
+7. Start development:
    ```sh
    bun run dev
    ```
@@ -74,8 +81,10 @@ On Vercel, rate limits use platform-controlled client-IP forwarding headers. Out
 
 ## Catalog and admin operation
 
-Admin accounts are customer accounts whose email address appears in `ADMIN_EMAILS` **and** has completed email verification. This prevents an unverified signup from claiming a configured owner mailbox. After verification and login, `/admin` provides:
+Admin accounts are customer accounts whose email address appears in `ADMIN_EMAILS` **and** has completed email verification. This prevents an unverified signup from claiming a configured owner mailbox. The trusted-operator bootstrap command `bun run admin:create <email> [display-name]` can create/promote and verify the first owner account without relying on email delivery; it requires the email to already be present in `ADMIN_EMAILS`. After login, `/admin` provides:
 
+- customer directory grouped across registered accounts and guest checkout emails
+- per-customer order inspection
 - product creation and editing
 - inventory and active/featured controls
 - order inspection

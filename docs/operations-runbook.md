@@ -2,9 +2,9 @@
 
 ## 1. Managing the catalog
 
-1. Sign up or log in using an email listed in `ADMIN_EMAILS`.
-2. Complete email verification. Unverified accounts never receive admin access, even when their address is configured.
-3. Open `/admin`.
+1. Ensure the owner email is present in `ADMIN_EMAILS`.
+2. Bootstrap the trusted owner account with `bun run admin:create owner@example.com "Store Owner"`. The command marks that database account verified/admin and prints a generated password when one is needed. Alternatively, sign up normally and complete email verification; unverified accounts never receive admin access.
+3. Log in and open `/admin`.
 3. Use **Products** to create or edit catalog entries.
 4. Required product data includes slug, copy, category, image, alt text, price, inventory, active flag, and featured flag.
 5. Set `active` off to hide a product from the storefront. There is intentionally no delete control in the MVP; order history and product references must remain coherent.
@@ -13,12 +13,14 @@
 
 ## 2. Managing orders
 
+Open `/admin/customers` to search and expand registered accounts or guest checkout emails. Each customer summary groups contact details, account/verification state, collected order value, and links to that customer’s orders.
+
 Open `/admin/orders` and select an order. Staff can inspect:
 
 - customer name/email/phone
 - items and purchase-time price snapshots
 - subtotal, shipping, total, refunded amount where applicable
-- shipping address collected by Stripe
+- shipping address collected during storefront checkout and attached to the order/PaymentIntent
 - payment state and paid timestamp
 - fulfillment state
 
@@ -61,7 +63,8 @@ Common support questions:
 - **Customer cannot see a guest order:** confirm they are logging in with the exact purchase email and that the email is verified. Unverified accounts intentionally cannot see email-matched guest orders.
 - **Customer did not receive verification email:** ask them to use **Resend verification email** on `/account`; check Resend logs and spam.
 - **Verification link expired:** resend a verification email. Tokens expire after 24 hours and older tokens are superseded.
-- **Customer forgot password:** this MVP has no password-reset flow. Any manual reset requires a deliberate operational migration/support procedure before production use.
+- **Customer forgot password:** this MVP has no self-service password-reset flow. Any manual reset requires a deliberate operational migration/support procedure before production use.
+- **Customer wants account deletion:** customers can delete their own account from `/account` after password confirmation. This deletes the login/profile, saved shipping details, sessions, and verification tokens. Completed order rows remain for payment, tax, fulfillment, and audit requirements, with `orders.user_id` detached by database rule.
 
 Never share another customer’s order details, order IDs, or verification links in support responses.
 

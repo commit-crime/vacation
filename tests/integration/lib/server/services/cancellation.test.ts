@@ -111,6 +111,87 @@ describe.skipIf(!integrationTestsEnabled)('customer authentication and order vis
     expect(concurrentResults.filter(Boolean)).toHaveLength(1)
   })
 
+
+  it('updates customer profile contact and default shipping details with patch semantics', async () => {
+    const { updateUserProfile } = await import('@/lib/server/services/auth')
+    const user = await createUser('profile@example.com')
+
+    const updated = await updateUserProfile(user.id, {
+      name: 'Updated Customer',
+      phone: '+1 555 0100',
+      shippingAddress: {
+        name: 'Updated Customer',
+        line1: '100 Test Street',
+        line2: ' Unit 4 ',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US'
+      }
+    })
+
+    expect(updated).toMatchObject({
+      name: 'Updated Customer',
+      phone: '+1 555 0100',
+      shippingAddress: {
+        name: 'Updated Customer',
+        line1: '100 Test Street',
+        line2: 'Unit 4',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US'
+      }
+    })
+
+    const preserved = await updateUserProfile(user.id, { name: 'Renamed Customer' })
+    expect(preserved.name).toBe('Renamed Customer')
+    expect(preserved.phone).toBe('+1 555 0100')
+    expect(preserved.shippingAddress).toMatchObject({ line1: '100 Test Street', postalCode: '78701' })
+
+    const cleared = await updateUserProfile(user.id, { name: 'Renamed Customer', phone: null, shippingAddress: null })
+    expect(cleared.phone).toBeNull()
+    expect(cleared.shippingAddress).toBeNull()
+  })
+
+  it('deletes accounts only with the correct password, invalidates sessions/tokens, and preserves operational order rows', async () => {
+    const { createAuthSession, createEmailVerificationToken, deleteUserAccount, getUserForSessionToken } = await import('@/lib/server/services/auth')
+    const { authSessions, auditEvents, emailVerificationTokens, orders, users } = await import('@/lib/server/db/schema')
+    const { eq } = await import('drizzle-orm')
+    const user = await createUser('delete-me@example.com')
+    const session = await createAuthSession(user.id)
+    await createEmailVerificationToken(user.id)
+    const orderRows = await db.insert(orders).values({
+      orderNumber: 'GH-DELETE-ACCOUNT',
+      userId: user.id,
+      customerName: 'Delete Me',
+      customerEmail: 'delete-me@example.com',
+      paymentStatus: 'paid',
+      fulfillmentStatus: 'fulfilled',
+      subtotalCents: 2500,
+      shippingCents: 0,
+      totalCents: 2500,
+      checkoutPayloadHash: 'delete-account-hash',
+      idempotencyKey: crypto.randomUUID()
+    }).returning()
+    const order = orderRows[0]
+    if (!order) throw new Error('Order fixture was not created')
+
+    await expect(deleteUserAccount(user.id, 'WrongPassword123')).rejects.toMatchObject({ code: 'invalid_credentials' })
+    expect(await getUserForSessionToken(session.token)).not.toBeNull()
+
+    await expect(deleteUserAccount(user.id, password)).resolves.toBe(true)
+    expect(await getUserForSessionToken(session.token)).toBeNull()
+    expect(await db.select().from(users).where(eq(users.id, user.id))).toHaveLength(0)
+    expect(await db.select().from(authSessions).where(eq(authSessions.userId, user.id))).toHaveLength(0)
+    expect(await db.select().from(emailVerificationTokens).where(eq(emailVerificationTokens.userId, user.id))).toHaveLength(0)
+
+    const remainingOrders = await db.select().from(orders).where(eq(orders.id, order.id)).limit(1)
+    expect(remainingOrders[0]).toMatchObject({ userId: null, customerEmail: 'delete-me@example.com', paymentStatus: 'paid' })
+    const deletionAuditRows = await db.select().from(auditEvents).where(eq(auditEvents.userId, user.id))
+    expect(deletionAuditRows.some((event) => event.eventType === 'customer_account_deleted')).toBe(true)
+  })
+
   it('shows email-matched guest orders only after the account email is verified', async () => {
     const { consumeEmailVerificationToken, createEmailVerificationToken, safeUser } = await import('@/lib/server/services/auth')
     const { listOrdersForUser } = await import('@/lib/server/services/orders')

@@ -17,6 +17,19 @@ export const phoneSchema = z
   .regex(/^[+0-9().\-\s]*$/, 'Enter a valid phone number.')
   .optional()
 
+
+export const shippingAddressSchema = z
+  .object({
+    name: z.string().trim().min(2).max(120),
+    line1: z.string().trim().min(2).max(160),
+    line2: z.string().trim().min(1).max(160).optional(),
+    city: z.string().trim().min(2).max(100),
+    state: z.string().trim().min(2).max(100),
+    postalCode: z.string().trim().max(20).regex(/^[A-Za-z0-9][A-Za-z0-9 -]{2,19}$/, 'Enter a valid postal code.'),
+    country: z.literal('US')
+  })
+  .strict()
+
 export const customerSchema = z
   .object({
     name: z.string().trim().min(2).max(120),

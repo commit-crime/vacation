@@ -7,11 +7,13 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { getAdminEmails } from '@/lib/server/config/site'
 import { getDb } from '@/lib/server/db/client'
+import { recordAuditEvent } from '@/lib/server/services/audit'
 import { authSessions, emailVerificationTokens, users, type User } from '@/lib/server/db/schema'
 import { ServiceError } from '@/lib/server/services/http'
 import { hashPassword, verifyPassword } from '@/lib/server/services/password'
-import type { LoginRequestInput, SignupRequestInput } from '@/lib/shared/schemas/auth'
-import type { SafeUser } from '@/lib/shared/types/store'
+import type { LoginRequestInput, ProfileUpdateRequestInput, SignupRequestInput } from '@/lib/shared/schemas/auth'
+import type { SafeUser, ShippingAddressDTO } from '@/lib/shared/types/store'
+import { shippingAddressFromJson } from '@/lib/shared/utils/shipping-address'
 
 export const SESSION_COOKIE_NAME = 'golden_hour_session'
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -29,7 +31,9 @@ export function safeUser(user: User): SafeUser {
     name: user.name,
     email: user.email,
     role: verifiedConfiguredAdmin ? 'admin' : 'customer',
-    emailVerified: Boolean(user.emailVerifiedAt)
+    emailVerified: Boolean(user.emailVerifiedAt),
+    phone: user.phone,
+    shippingAddress: shippingAddressFromJson(user.shippingAddress)
   }
 }
 
@@ -120,6 +124,76 @@ export async function requireAdminPage() {
   if (!user) redirect('/login?next=/admin')
   if (user.role !== 'admin') redirect('/account')
   return user
+}
+
+
+function normalizeProfileShippingAddress(input: ProfileUpdateRequestInput['shippingAddress']): ShippingAddressDTO | null {
+  if (!input) return null
+  const address = {
+    name: input.name?.trim() || null,
+    line1: input.line1?.trim() || null,
+    line2: input.line2?.trim() || null,
+    city: input.city?.trim() || null,
+    state: input.state?.trim() || null,
+    postalCode: input.postalCode?.trim() || null,
+    country: input.country?.trim() || null
+  }
+  return Object.values(address).some(Boolean) ? address : null
+}
+
+export async function updateUserProfile(userId: string, input: ProfileUpdateRequestInput) {
+  return getDb().transaction(async (tx) => {
+    const existingRows = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for('update')
+    const existing = existingRows[0]
+    if (!existing) throw new ServiceError(404, 'account_not_found', 'The account could not be found.')
+
+    const nextPhone = input.phone === undefined ? existing.phone : input.phone?.trim() || null
+    const nextShippingAddress = input.shippingAddress === undefined
+      ? shippingAddressFromJson(existing.shippingAddress)
+      : normalizeProfileShippingAddress(input.shippingAddress)
+    const nextName = input.name.trim()
+
+    const updatedRows = await tx
+      .update(users)
+      .set({ name: nextName, phone: nextPhone, shippingAddress: nextShippingAddress, updatedAt: new Date() })
+      .where(eq(users.id, userId))
+      .returning()
+    const updated = updatedRows[0]
+    if (!updated) throw new ServiceError(404, 'account_not_found', 'The account could not be found.')
+
+    await recordAuditEvent(tx, {
+      userId,
+      eventType: 'customer_profile_updated',
+      metadata: {
+        nameChanged: nextName !== existing.name,
+        phoneChanged: nextPhone !== existing.phone,
+        shippingAddressChanged: JSON.stringify(nextShippingAddress) !== JSON.stringify(shippingAddressFromJson(existing.shippingAddress))
+      }
+    })
+    return safeUser(updated)
+  })
+}
+
+export async function deleteUserAccount(userId: string, password: string) {
+  return getDb().transaction(async (tx) => {
+    const existingRows = await tx.select().from(users).where(eq(users.id, userId)).limit(1).for('update')
+    const existing = existingRows[0]
+    if (!existing) throw new ServiceError(404, 'account_not_found', 'The account could not be found.')
+
+    const passwordMatches = await verifyPassword(password, existing.passwordHash)
+    if (!passwordMatches) throw new ServiceError(401, 'invalid_credentials', 'The password is incorrect.')
+
+    await recordAuditEvent(tx, {
+      userId,
+      eventType: 'customer_account_deleted',
+      metadata: { orderRecordsPreservedForOperations: true }
+    })
+    await tx.delete(authSessions).where(eq(authSessions.userId, userId))
+    await tx.delete(emailVerificationTokens).where(eq(emailVerificationTokens.userId, userId))
+    const deleted = await tx.delete(users).where(eq(users.id, userId)).returning({ id: users.id })
+    if (!deleted[0]) throw new ServiceError(404, 'account_not_found', 'The account could not be found.')
+    return true
+  })
 }
 
 export async function createEmailVerificationToken(userId: string) {

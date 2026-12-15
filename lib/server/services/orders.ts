@@ -5,23 +5,9 @@ import { getDb } from '@/lib/server/db/client'
 import { recordAuditEvent } from '@/lib/server/services/audit'
 import { orderItems, orders, type Order, type OrderItem } from '@/lib/server/db/schema'
 import { ServiceError } from '@/lib/server/services/http'
-import type { AdminOrderDTO, OrderDTO, OrderItemDTO, OrderStatusResponse, SafeUser, ShippingAddressDTO } from '@/lib/shared/types/store'
+import type { AdminOrderDTO, OrderDTO, OrderItemDTO, OrderStatusResponse, SafeUser } from '@/lib/shared/types/store'
+import { shippingAddressFromJson } from '@/lib/shared/utils/shipping-address'
 import { isUuid } from '@/lib/shared/utils/uuid'
-
-function shippingAddressFromJson(value: unknown): ShippingAddressDTO | null {
-  if (!value || typeof value !== 'object') return null
-  const input = value as Record<string, unknown>
-  const text = (key: string) => typeof input[key] === 'string' && input[key] ? input[key] as string : null
-  return {
-    name: text('name'),
-    line1: text('line1'),
-    line2: text('line2'),
-    city: text('city'),
-    state: text('state'),
-    postalCode: text('postalCode'),
-    country: text('country')
-  }
-}
 
 function orderItemToDTO(item: OrderItem): OrderItemDTO {
   return {

@@ -12,6 +12,19 @@ import { checkoutExpiryTimes, createStoreCheckoutSession, retrieveCheckoutSessio
 import type { StoreCheckoutRequestInput } from '@/lib/shared/schemas/store'
 import type { SafeUser } from '@/lib/shared/types/store'
 
+
+function canonicalShippingAddress(address: StoreCheckoutRequestInput['shippingAddress']) {
+  return {
+    name: address.name.trim(),
+    line1: address.line1.trim(),
+    line2: address.line2?.trim() || null,
+    city: address.city.trim(),
+    state: address.state.trim(),
+    postalCode: address.postalCode.trim(),
+    country: address.country
+  }
+}
+
 function canonicalCheckoutFingerprint(input: StoreCheckoutRequestInput) {
   const quantities = new Map<string, number>()
   for (const item of input.items) quantities.set(item.productId, (quantities.get(item.productId) ?? 0) + item.quantity)
@@ -24,6 +37,7 @@ function canonicalCheckoutFingerprint(input: StoreCheckoutRequestInput) {
     items: [...quantities.entries()]
       .map(([productId, quantity]) => ({ productId, quantity }))
       .sort((left, right) => left.productId.localeCompare(right.productId)),
+    shippingAddress: canonicalShippingAddress(input.shippingAddress)
   }
   return createHash('sha256').update(JSON.stringify(canonical)).digest('hex')
 }
@@ -134,6 +148,7 @@ async function compensateFailedCheckoutStartup(orderId: string, reason: string) 
 
 export async function createStoreCheckout(input: StoreCheckoutRequestInput, account?: SafeUser | null) {
   const quote = await quoteCartForCheckout(input.items)
+  const shippingAddress = canonicalShippingAddress(input.shippingAddress)
   const checkoutPayloadHash = canonicalCheckoutFingerprint(input)
   const existing = await findOrderByIdempotencyKey(input.idempotencyKey)
   if (existing) return existingCheckoutResult(existing, checkoutPayloadHash)
@@ -148,6 +163,7 @@ export async function createStoreCheckout(input: StoreCheckoutRequestInput, acco
         customerName: input.customer.name.trim(),
         customerEmail: input.customer.email.trim().toLowerCase(),
         customerPhone: input.customer.phone || null,
+        shippingAddress,
         paymentStatus: 'pending_payment',
         fulfillmentStatus: 'unfulfilled',
         subtotalCents: quote.subtotalCents,
@@ -216,6 +232,16 @@ export async function createStoreCheckout(input: StoreCheckoutRequestInput, acco
       orderId: order.id,
       orderNumber: order.orderNumber,
       customerEmail: order.customerEmail,
+      customerPhone: order.customerPhone,
+      shippingAddress: {
+        name: shippingAddress.name,
+        line1: shippingAddress.line1,
+        ...(shippingAddress.line2 ? { line2: shippingAddress.line2 } : {}),
+        city: shippingAddress.city,
+        state: shippingAddress.state,
+        postalCode: shippingAddress.postalCode,
+        country: shippingAddress.country
+      },
       lines: quote.lines.map((line) => ({
         productId: line.product.id,
         productName: line.product.name,

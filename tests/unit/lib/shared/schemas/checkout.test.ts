@@ -19,11 +19,21 @@ describe('store checkout schemas', () => {
     const valid = {
       items: [{ productId, quantity: 1 }],
       customer: { name: 'Ada Lovelace', email: 'ada@example.com', phone: '+1 555 0100' },
+      shippingAddress: {
+        name: 'Ada Lovelace',
+        line1: '100 Test Street',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US'
+      },
       idempotencyKey: crypto.randomUUID()
     }
     expect(storeCheckoutRequestSchema.safeParse(valid).success).toBe(true)
     expect(storeCheckoutRequestSchema.safeParse({ ...valid, priceCents: 1 }).success).toBe(false)
     expect(storeCheckoutRequestSchema.safeParse({ ...valid, idempotencyKey: '00000000-0000-0000-0000-000000000000' }).success).toBe(false)
+    expect(storeCheckoutRequestSchema.safeParse({ ...valid, shippingAddress: { ...valid.shippingAddress, country: 'CA' } }).success).toBe(false)
+    expect(storeCheckoutRequestSchema.safeParse({ ...valid, shippingAddress: { ...valid.shippingAddress, postalCode: 'not a postal code!' } }).success).toBe(false)
   })
 })
 

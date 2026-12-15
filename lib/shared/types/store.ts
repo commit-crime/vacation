@@ -20,6 +20,8 @@ export type SafeUser = {
   email: string
   role: UserRole
   emailVerified: boolean
+  phone: string | null
+  shippingAddress: ShippingAddressDTO | null
 }
 
 export type ProductDTO = {
@@ -107,6 +109,26 @@ export type AdminOrderDTO = OrderDTO & {
   stripePaymentIntentId: string | null
   stripeChargeId: string | null
   stripeRefundId: string | null
+}
+
+
+export type AdminCustomerDTO = {
+  key: string
+  name: string
+  email: string
+  phone: string | null
+  accountUserId: string | null
+  accountRole: UserRole | null
+  emailVerified: boolean
+  registeredAt: string | null
+  lastLoginAt: string | null
+  orderCount: number
+  paidOrderCount: number
+  collectedCents: number
+  currency: string
+  firstOrderAt: string | null
+  lastOrderAt: string | null
+  orders: AdminOrderDTO[]
 }
 
 export type OrderStatusResponse = {

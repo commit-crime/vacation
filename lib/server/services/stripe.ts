@@ -3,6 +3,7 @@ import 'server-only'
 import Stripe from 'stripe'
 import { getAppUrl } from '@/lib/server/config/site'
 import type { Reservation } from '@/lib/server/db/schema'
+import type { ShippingAddressInput } from '@/lib/shared/schemas/store'
 import type { PriceBreakdown } from '@/lib/shared/types/booking'
 
 type GlobalWithStripe = typeof globalThis & { __vacationStripe?: Stripe }
@@ -119,6 +120,8 @@ export async function createStoreCheckoutSession(input: {
   orderId: string
   orderNumber: string
   customerEmail: string
+  customerPhone?: string | null
+  shippingAddress: ShippingAddressInput
   lines: Array<{ productId: string; productName: string; quantity: number; unitPriceCents: number }>
   shippingCents: number
   checkoutExpiresAt: Date
@@ -153,9 +156,22 @@ export async function createStoreCheckoutSession(input: {
       success_url: `${appUrl}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${appUrl}/checkout/cancelled`,
       expires_at: Math.floor(input.checkoutExpiresAt.getTime() / 1000),
-      payment_intent_data: { metadata },
+      payment_intent_data: {
+        metadata,
+        shipping: {
+          name: input.shippingAddress.name,
+          ...(input.customerPhone ? { phone: input.customerPhone } : {}),
+          address: {
+            line1: input.shippingAddress.line1,
+            ...(input.shippingAddress.line2 ? { line2: input.shippingAddress.line2 } : {}),
+            city: input.shippingAddress.city,
+            state: input.shippingAddress.state,
+            postal_code: input.shippingAddress.postalCode,
+            country: input.shippingAddress.country
+          }
+        }
+      },
       phone_number_collection: { enabled: true },
-      shipping_address_collection: { allowed_countries: ['US'] },
       shipping_options: [
         {
           shipping_rate_data: {

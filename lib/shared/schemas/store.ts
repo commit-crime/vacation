@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { MAX_CART_ITEM_QUANTITY } from '@/lib/shared/constants/store'
-import { customerSchema } from '@/lib/shared/schemas/common'
+import { customerSchema, shippingAddressSchema } from '@/lib/shared/schemas/common'
 import { storeFulfillmentStatuses } from '@/lib/shared/types/store'
 
 export const cartItemSchema = z
@@ -20,6 +20,7 @@ export const storeCheckoutRequestSchema = z
   .object({
     items: z.array(cartItemSchema).min(1).max(40),
     customer: customerSchema,
+    shippingAddress: shippingAddressSchema,
     idempotencyKey: z.uuidv4()
   })
   .strict()
@@ -56,6 +57,7 @@ export const adminOrderUpdateSchema = z
 
 export type CartItemInput = z.infer<typeof cartItemSchema>
 export type CartQuoteRequestInput = z.infer<typeof cartQuoteRequestSchema>
+export type ShippingAddressInput = z.infer<typeof shippingAddressSchema>
 export type StoreCheckoutRequestInput = z.infer<typeof storeCheckoutRequestSchema>
 export type AdminProductInput = z.infer<typeof adminProductInputSchema>
 export type AdminOrderUpdateInput = z.infer<typeof adminOrderUpdateSchema>

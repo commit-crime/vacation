@@ -53,7 +53,7 @@ describe.skipIf(!integrationTestsEnabled)('store stripe webhook integration', ()
     stripeMocks.retrievePaymentIntent.mockResolvedValue({ metadata: {} })
   })
 
-  async function insertOrder(input: { totalCents?: number; paymentStatus?: 'pending_payment' | 'paid'; sessionId?: string | null; paymentIntentId?: string | null; chargeId?: string | null } = {}) {
+  async function insertOrder(input: { totalCents?: number; paymentStatus?: 'pending_payment' | 'paid'; sessionId?: string | null; paymentIntentId?: string | null; chargeId?: string | null; shippingAddress?: unknown } = {}) {
     const { orders } = await import('@/lib/server/db/schema')
     const rows = await db.insert(orders).values({
       orderNumber: `GH-WEBHOOK-${crypto.randomUUID().slice(0, 8)}`,
@@ -67,6 +67,7 @@ describe.skipIf(!integrationTestsEnabled)('store stripe webhook integration', ()
       stripeCheckoutSessionId: 'sessionId' in input ? input.sessionId : `cs_test_${crypto.randomUUID()}`,
       stripePaymentIntentId: input.paymentIntentId ?? null,
       stripeChargeId: input.chargeId ?? null,
+      shippingAddress: input.shippingAddress ?? null,
       checkoutPayloadHash: crypto.randomUUID(),
       idempotencyKey: crypto.randomUUID()
     }).returning()
@@ -129,7 +130,19 @@ describe.skipIf(!integrationTestsEnabled)('store stripe webhook integration', ()
     const { processStoreStripeEvent } = await import('@/lib/server/services/store-stripe-webhook')
     const { orders } = await import('@/lib/server/db/schema')
     const { eq } = await import('drizzle-orm')
-    const order = await insertOrder({ totalCents: 6500, sessionId: null })
+    const order = await insertOrder({
+      totalCents: 6500,
+      sessionId: null,
+      shippingAddress: {
+        name: 'Webhook Customer',
+        line1: '100 Precollected Street',
+        line2: null,
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US'
+      }
+    })
     const session = {
       id: 'cs_test_metadata_recovery',
       object: 'checkout.session',
@@ -153,6 +166,7 @@ describe.skipIf(!integrationTestsEnabled)('store stripe webhook integration', ()
       stripePaymentIntentId: 'pi_metadata_recovery',
       stripeChargeId: 'ch_metadata_recovery'
     })
+    expect(rows[0]?.shippingAddress).toMatchObject({ line1: '100 Precollected Street', postalCode: '78701' })
   })
 
   it('puts amount mismatches into payment review instead of trusting the webhook', async () => {

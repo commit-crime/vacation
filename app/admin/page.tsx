@@ -1,6 +1,6 @@
 import Link from 'next/link'
 import type { Metadata } from 'next'
-import { ArrowRight, ClipboardList, Package, PlusCircle } from 'lucide-react'
+import { ArrowRight, ClipboardList, Package, PlusCircle, UsersRound } from 'lucide-react'
 import { buttonVariants } from '@/components/ui/button'
 import { requireAdminPage } from '@/lib/server/services/auth'
 import { listAllProductsForAdmin } from '@/lib/server/services/catalog'
@@ -47,7 +47,7 @@ export default async function AdminDashboardPage() {
           </div>
         </div>
 
-        <div className="mt-8 grid gap-5 lg:grid-cols-2">
+        <div className="mt-8 grid gap-5 lg:grid-cols-3">
           <section className="premium-card-dark p-6 text-shell" aria-labelledby="catalog-admin-heading">
             <h2 id="catalog-admin-heading" className="font-display text-5xl leading-none tracking-[-0.04em]">Catalog</h2>
             <p className="mt-3 max-w-xl text-sm leading-6 text-shell/68">Create products, edit copy and imagery, control inventory, and decide which items are active or featured.</p>
@@ -57,9 +57,16 @@ export default async function AdminDashboardPage() {
             </div>
           </section>
           <section className="premium-card p-6" aria-labelledby="orders-admin-heading">
-            <h2 id="orders-admin-heading" className="font-display text-5xl leading-none tracking-[-0.04em] text-ink">Orders</h2>
-            <p className="mt-3 max-w-xl text-sm leading-6 text-ink/66">Inspect Stripe-backed payment state, customer details, shipping addresses, and mark paid orders fulfilled.</p>
+            <ClipboardList className="h-8 w-8 text-coral" aria-hidden />
+            <h2 id="orders-admin-heading" className="mt-4 font-display text-5xl leading-none tracking-[-0.04em] text-ink">Orders</h2>
+            <p className="mt-3 text-sm leading-6 text-ink/66">Inspect payment state, customer details, shipping addresses, and fulfillment.</p>
             <Link href="/admin/orders" className={cn(buttonVariants({ variant: 'outline' }), 'mt-6')}>Manage orders <ArrowRight className="h-4 w-4" aria-hidden /></Link>
+          </section>
+          <section className="premium-card p-6" aria-labelledby="customers-admin-heading">
+            <UsersRound className="h-8 w-8 text-coral" aria-hidden />
+            <h2 id="customers-admin-heading" className="mt-4 font-display text-5xl leading-none tracking-[-0.04em] text-ink">Customers</h2>
+            <p className="mt-3 text-sm leading-6 text-ink/66">Review registered accounts and guest customers, then expand a customer to inspect their orders.</p>
+            <Link href="/admin/customers" className={cn(buttonVariants({ variant: 'outline' }), 'mt-6')}>View customers <ArrowRight className="h-4 w-4" aria-hidden /></Link>
           </section>
         </div>
       </div>

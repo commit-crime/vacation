@@ -51,6 +51,14 @@ describe.skipIf(!integrationTestsEnabled)('store checkout integration', () => {
     return {
       items: [{ productId, quantity }],
       customer: { name: 'Integration Customer', email: `customer-${crypto.randomUUID()}@example.com` },
+      shippingAddress: {
+        name: 'Integration Customer',
+        line1: '100 Test Street',
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US'
+      },
       idempotencyKey: crypto.randomUUID(),
       ...overrides
     }
@@ -92,8 +100,20 @@ describe.skipIf(!integrationTestsEnabled)('store checkout integration', () => {
       subtotalCents: 6000,
       shippingCents: 599,
       totalCents: 6599,
-      stripeCheckoutSessionId: `cs_test_${result.orderId}`
+      stripeCheckoutSessionId: `cs_test_${result.orderId}`,
+      shippingAddress: {
+        name: 'Integration Customer',
+        line1: '100 Test Street',
+        line2: null,
+        city: 'Austin',
+        state: 'TX',
+        postalCode: '78701',
+        country: 'US'
+      }
     })
+    expect(stripeMocks.createStoreCheckoutSession).toHaveBeenCalledWith(expect.objectContaining({
+      shippingAddress: expect.objectContaining({ line1: '100 Test Street', postalCode: '78701' })
+    }))
     const itemRows = await db.select().from(orderItems).where(eq(orderItems.orderId, result.orderId))
     expect(itemRows[0]).toMatchObject({ productName: 'Snapshot Product', unitPriceCents: 3000, quantity: 2, lineTotalCents: 6000 })
     const productRows = await db.select().from(products).where(eq(products.id, product.id)).limit(1)
@@ -210,6 +230,20 @@ describe.skipIf(!integrationTestsEnabled)('store checkout integration', () => {
     await createStoreCheckout(first)
 
     await expect(createStoreCheckout(checkoutInput(product.id, 2, { idempotencyKey: first.idempotencyKey, customer: first.customer }))).rejects.toMatchObject({ code: 'idempotency_conflict' })
+  })
+
+
+  it('includes shipping details in the checkout idempotency fingerprint', async () => {
+    const { createStoreCheckout } = await import('@/lib/server/services/store-checkout')
+    const product = await insertProduct({ inventoryCount: 5 })
+    const first = checkoutInput(product.id, 1)
+    await createStoreCheckout(first)
+
+    await expect(createStoreCheckout(checkoutInput(product.id, 1, {
+      idempotencyKey: first.idempotencyKey,
+      customer: first.customer,
+      shippingAddress: { ...first.shippingAddress, line1: '200 Different Street' }
+    }))).rejects.toMatchObject({ code: 'idempotency_conflict' })
   })
 
   it('compensates inventory when Stripe checkout startup fails', async () => {
